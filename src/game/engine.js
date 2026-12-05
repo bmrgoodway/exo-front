@@ -1176,7 +1176,7 @@ export class Game {
     }
     if (kind === 'laser' || kind === 'arc') {
       const aa = angleTo(u.x, u.y, t.x, t.y);
-      this.addEffect({ type: 'muzzle', x: u.x + Math.cos(aa) * (u.radius + 4), y: u.y + Math.sin(aa) * (u.radius + 4), a: aa, t: 0.1 });
+      this.addEffect({ type: 'muzzle', x: u.x + Math.cos(aa) * (u.radius + 4), y: u.y + Math.sin(aa) * (u.radius + 4), a: aa, t: 0.12, life: 0.12 });
       this.addEffect({ type: kind === 'laser' ? 'laser' : 'arc', x: u.x, y: u.y, x2: t.x, y2: t.y, t: 0.14, owner: u.owner });
       if (!miss) this.hit(u, t, wep, false);
       return;
@@ -1185,7 +1185,7 @@ export class Game {
     // 머즐 플래시 (총구 섬광)
     {
       const a = angleTo(u.x, u.y, t.x, t.y);
-      this.addEffect({ type: 'muzzle', x: u.x + Math.cos(a) * (u.radius + 5), y: u.y + Math.sin(a) * (u.radius + 5), a, t: 0.1, big: kind === 'shell' });
+      this.addEffect({ type: 'muzzle', x: u.x + Math.cos(a) * (u.radius + 5), y: u.y + Math.sin(a) * (u.radius + 5), a, t: 0.12, life: 0.12, big: kind === 'shell' });
     }
     this.projectiles.push({
       x: u.x, y: u.y, tx: t.x, ty: t.y, targetId: t.id, owner: u.owner, sourceId: u.id,

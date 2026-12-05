@@ -28,10 +28,19 @@
 | `src/game/engine.js` | 20틱 시뮬레이션 — A* 경로, 전투, 채집, 건설, 생산, 점막, 변태, 시야, 스냅샷 |
 | `src/game/ai.js` | AI 지휘관 (일꾼·보급·테크·확장·웨이브·마무리, 미믹 전용 운영 포함) |
 | `src/game/campaign.js` | 3부작 9미션 정의와 캠페인 디렉터(트리거·목표·승패) |
-| `src/game/render.js` | 지형 베이크, 점막, 안개, 미니맵, 이펙트, 초상화 |
-| `src/game/draw.js` | 유닛·건물 벡터 아트와 아이콘 |
+| `src/game/render.js` | 지형 베이크(텍스처·절벽·데칼), 점막, 안개, 미니맵, 이펙트, 초상화 |
+| `src/game/draw.js` | 유닛·건물 스프라이트 드로잉(그림자·팀 링)과 벡터 폴백·아이콘 |
+| `src/game/assets.js` | 스프라이트·지형 텍스처 로딩(`BASE_URL` 기준), 준비 전 벡터 폴백 |
+| `public/assets/sprites/` | 유닛 25 · 건물 25 · 자원 2 스프라이트 PNG (`index.json` = 내용 경계) |
+| `public/assets/terrain/` | 지형 텍스처 4종 (금속 데크 · 흙 · 암벽 · 점막, 이음새 처리) |
 | `src/game/audio.js` | Web Audio 합성 효과음 |
 | `src/game/net.js` | Supabase Realtime Broadcast 1v1 (호스트 권위 + 스냅샷) |
+
+### 그래픽 에셋 (2D 스프라이트)
+
+- 유닛·건물 그림은 AI로 만든 스프라이트 시트를 회색(#808080) 배경에서 잘라낸 PNG입니다. 배경 키잉·여백 정리·정사각 캔버스 배치는 `PIL` 전처리로 하고, 잘라낸 뒤의 내용 경계는 `public/assets/sprites/index.json` 에 비율로 기록해 두어 **발(바닥) 기준**으로 정확히 세웁니다.
+- 지형은 금속 데크·흙·암벽·점막 텍스처를 이음새 없이 다듬어 `public/assets/terrain/` 에 두고, `render.js` 의 `bakeTerrain()` 이 높이(0 저지대 / 1 경사로 / 2 고지대 / 9 바위)별로 텍스처를 깔고 절벽면·층리·모서리 하이라이트·바닥 데칼·조명을 구워 한 장의 캔버스로 만듭니다.
+- 이미지 경로는 Vite `base: '/exo-front/'` 환경에서 404 가 나지 않도록 `import.meta.env.BASE_URL` 을 붙여 만듭니다(`src/game/assets.js`). 에셋이 도착하기 전에는 기존 벡터 드로잉이 그대로 그려져 화면이 비지 않습니다.
 
 ---
 
