@@ -1,0 +1,12 @@
+{
+  "slug": "exo-front",
+  "name": "EXO-FRONT",
+  "schema": "exo_front",
+  "db_role": "exo_front_dev",
+  "bucket": "exo-front",
+  "function": "exo-front-fn",
+  "secret_prefix": "EXO_FRONT_",
+  "supabase_ref": "wjvqavianqceeyyxonfg",
+  "url": "https://bmrgoodway.github.io/exo-front/",
+  "template": "bmr-app-templates v2"
+}
