@@ -256,6 +256,129 @@ const UNIT_ART = {
       ctx.beginPath(); ctx.moveTo(Math.cos(a) * 5, Math.sin(a) * 5); ctx.lineTo(Math.cos(a) * 9, Math.sin(a) * 9); ctx.stroke();
     }
   },
+  // ── 미믹 군체 ──────────────────────────────────────────────────────────
+  larva(ctx, e, t, dark) {
+    // 통통한 유충
+    const w = 1 + Math.sin(t * 2 + (e.bob || 0)) * 0.05;
+    ctx.save(); ctx.scale(w, 2 - w);
+    poly(ctx, [[-8, -5], [2, -6], [8, -3], [8, 3], [2, 6], [-8, 5], [-10, 0]], '#c9a06a', '#4a3520', 1.1);
+    ctx.strokeStyle = '#7a5c33'; ctx.lineWidth = 1;
+    for (let i = -1; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(i * 4, -5); ctx.lineTo(i * 4 + 1, 5); ctx.stroke(); }
+    circle(ctx, -6, 0, 2.2, '#8fe6b0', dark, 0.8);
+    ctx.restore();
+  },
+  drone(ctx, e, t, dark, team) {
+    // 점막을 기는 갑각 일꾼
+    poly(ctx, [[-9, -6], [2, -8], [8, -4], [9, 0], [8, 4], [2, 8], [-9, 6], [-5, 0]], '#8a4fa3', '#2a1236', 1.2);
+    poly(ctx, [[-2, -4], [5, -3], [7, 0], [5, 3], [-2, 4]], '#b77bd0', null);
+    circle(ctx, 4, 0, 2.4, team, dark, 0.8);
+    // 집게 다리
+    ctx.strokeStyle = '#4a2458'; ctx.lineWidth = 1.8;
+    for (const s of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(-1, s * 6); ctx.lineTo(6, s * 10); ctx.lineTo(9, s * 7); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-6, s * 5); ctx.lineTo(-10, s * 9); ctx.stroke();
+    }
+    ctx.strokeStyle = '#e0b6ff'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(8, -2); ctx.lineTo(13, -4); ctx.moveTo(8, 2); ctx.lineTo(13, 4); ctx.stroke();
+  },
+  overlord(ctx, e, t, dark, team) {
+    const pulse = 1 + Math.sin(t * 1.6 + (e.bob || 0)) * 0.05;
+    // 부유 주머니
+    ctx.save(); ctx.scale(pulse, 2 - pulse);
+    poly(ctx, [[-16, 0], [-9, -11], [4, -13], [15, -6], [17, 0], [15, 6], [4, 13], [-9, 11]], '#6c4a74', '#241028', 1.4);
+    poly(ctx, [[-9, 0], [-2, -7], [8, -6], [12, 0], [8, 6], [-2, 7]], '#a97ab4', null);
+    circle(ctx, 2, 0, 3.2, team, dark, 1);
+    ctx.strokeStyle = '#3a1c44'; ctx.lineWidth = 1.6;
+    for (let i = 0; i < 4; i++) {
+      const a = 0.6 + i * 0.8 + Math.sin(t + i) * 0.12;
+      ctx.beginPath(); ctx.moveTo(-6, Math.sin(a) * 8); ctx.lineTo(-16, Math.sin(a) * 15); ctx.stroke();
+    }
+    ctx.restore();
+  },
+  zergling(ctx, e, t, dark, team) {
+    // 네 발로 달리는 촉수 링
+    const run = Math.sin(t * 16 + (e.id || 0)) * 1.4;
+    poly(ctx, [[-8, -4], [1, -6], [8, -3], [9, 1], [6, 4], [-6, 4], [-9, 0]], '#9a5ab5', '#2a1236', 1.1);
+    poly(ctx, [[-2, -3], [5, -2], [6, 1], [3, 3], [-3, 2]], '#c98fdc', null);
+    // 앞 촉수 낫
+    const sw = 0.4 + Math.sin(t * 9 + (e.id || 0)) * 0.25;
+    ctx.strokeStyle = '#f0d4ff'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(6, -2); ctx.quadraticCurveTo(14, -8 * sw - 2, 17, -1); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(6, 2); ctx.quadraticCurveTo(14, 8 * sw + 2, 17, 1); ctx.stroke();
+    ctx.strokeStyle = '#5a2c6b'; ctx.lineWidth = 1.5;
+    for (const s of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(-2 + run * s, s * 4); ctx.lineTo(-6 - run * s, s * 8); ctx.stroke();
+    }
+    circle(ctx, 1, 0, 1.2, team);
+  },
+  hydralisk(ctx, e, t, dark, team) {
+    // 코브라 후드 + 척추 발사관
+    poly(ctx, [[-10, -5], [0, -9], [8, -6], [10, 0], [8, 6], [0, 9], [-10, 5]], '#8a4fa3', '#2a1236', 1.2);
+    poly(ctx, [[-4, -8], [6, -10], [10, -4], [4, -2]], '#b77bd0', null);
+    poly(ctx, [[-4, 8], [6, 10], [10, 4], [4, 2]], '#b77bd0', null);
+    circle(ctx, 2, 0, 3.4, '#7dffb0', dark, 1);
+    // 발사관
+    ctx.strokeStyle = '#e0b6ff'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(15, 0); ctx.stroke();
+    ctx.strokeStyle = '#5a2c6b'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(9, -2.4); ctx.lineTo(14, -1); ctx.moveTo(9, 2.4); ctx.lineTo(14, 1); ctx.stroke();
+    ctx.fillStyle = '#f6e3ff'; circle(ctx, 15, 0, 1.4, '#f6e3ff');
+  },
+  lurker(ctx, e, t, dark, team) {
+    if (e.burrowed) {
+      // 땅속: 흙더미와 솟구칠 준비를 하는 가시
+      circle(ctx, 0, 0, 11, '#3a2a22');
+      circle(ctx, 0, 0, 7, '#241610');
+      ctx.strokeStyle = '#d9b6e8'; ctx.lineWidth = 2;
+      for (let i = 0; i < 4; i++) {
+        const a = -0.7 + i * 0.45;
+        ctx.beginPath(); ctx.moveTo(Math.cos(a) * 4, Math.sin(a) * 4); ctx.lineTo(Math.cos(a) * 12, Math.sin(a) * 12); ctx.stroke();
+      }
+      circle(ctx, 0, 0, 14, null, 'rgba(180,101,255,0.35)', 1);
+      return;
+    }
+    poly(ctx, [[-13, -4], [-2, -8], [9, -6], [13, 0], [9, 6], [-2, 8], [-13, 4], [-9, 0]], '#7d4694', '#2a1236', 1.2);
+    // 등 가시
+    ctx.fillStyle = '#e0b6ff';
+    for (let i = 0; i < 4; i++) {
+      const x = -6 + i * 4;
+      poly(ctx, [[x, -6], [x + 2, -11], [x + 4, -6]], '#d9b6e8', null);
+    }
+    circle(ctx, 6, 0, 2.6, team, dark, 0.9);
+    ctx.strokeStyle = '#9a5ab5'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(-10, -4); ctx.lineTo(-15, -7); ctx.moveTo(-10, 4); ctx.lineTo(-15, 7); ctx.stroke();
+  },
+  mutalisk(ctx, e, t, dark, team) {
+    const flap = Math.sin(t * 10 + (e.id || 0)) * 0.5;
+    ctx.save();
+    ctx.rotate(flap * 0.12);
+    // 박쥐 같은 날개
+    poly(ctx, [[-6, -2], [2, -14], [10, -6], [12, 0]], '#6c3a80', '#241028', 1);
+    poly(ctx, [[-6, 2], [2, 14], [10, 6], [12, 0]], '#6c3a80', '#241028', 1);
+    ctx.restore();
+    poly(ctx, [[-12, 0], [-4, -5], [8, -4], [14, 0], [8, 4], [-4, 5]], '#a663bd', '#241028', 1.2);
+    poly(ctx, [[-6, 0], [0, -3], [8, 0], [0, 3]], '#d9a8ea', null);
+    circle(ctx, 4, 0, 2.4, team, dark, 0.9);
+    // 꼬리
+    ctx.strokeStyle = '#5a2c6b'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(-12, 0); ctx.lineTo(-18, 2); ctx.lineTo(-16, 6); ctx.stroke();
+  },
+  ultralisk(ctx, e, t, dark, team) {
+    // 거수: 두꺼운 갑각과 카이저 칼날
+    poly(ctx, [[-16, -10], [0, -14], [14, -11], [19, -4], [19, 4], [14, 11], [0, 14], [-16, 10], [-12, 0]], '#6c3a80', '#1c0c24', 1.6);
+    poly(ctx, [[-6, -8], [6, -9], [12, -4], [12, 4], [6, 9], [-6, 8]], '#9a5ab5', '#2a1236', 1.2);
+    circle(ctx, 4, 0, 4, team, dark, 1);
+    // 칼날
+    const sw = Math.sin(t * 5 + (e.id || 0)) * 0.14;
+    ctx.strokeStyle = '#f0e0ff'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(8, -8); ctx.quadraticCurveTo(22, -14 + sw * 10, 27, -4); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(8, 8); ctx.quadraticCurveTo(22, 14 - sw * 10, 27, 4); ctx.stroke();
+    ctx.strokeStyle = '#4a2458'; ctx.lineWidth = 2;
+    for (const s of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(-2, s * 9); ctx.lineTo(-6, s * 15); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-10, s * 8); ctx.lineTo(-14, s * 13); ctx.stroke();
+    }
+  },
 };
 
 // ── 건물 ─────────────────────────────────────────────────────────────────
@@ -481,6 +604,141 @@ const BUILDING_ART = {
     const pulse = 0.6 + Math.sin(t * 3) * 0.25;
     circle(ctx, 0, 0, 6, `rgba(92,232,208,${pulse})`, '#e6fff8', 1);
   },
+  // ── 미믹 군체 ──────────────────────────────────────────────────────────
+  hatchery(ctx, b, t, dark, team) {
+    const tier = b.tier || 1;
+    const pulse = 0.5 + Math.sin(t * 1.4) * 0.12;
+    // 살덩이 둥지
+    circle(ctx, 0, 0, 42, '#4a2458', '#1c0c24', 2.4);
+    circle(ctx, 0, 0, 34, '#6c3a80', '#2a1236', 1.6);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU + t * 0.05;
+      circle(ctx, Math.cos(a) * 33, Math.sin(a) * 33, 6, '#8a4fa3', '#2a1236', 1);
+    }
+    // 중앙 아가리
+    circle(ctx, 0, 0, 18, '#2a1236', '#1a0a22', 1.6);
+    circle(ctx, 0, 0, 12, `rgba(255,120,170,${pulse})`);
+    circle(ctx, 0, 0, 5, '#ffe0ee');
+    // 진화 단계별 뿔
+    ctx.strokeStyle = '#e0b6ff'; ctx.lineWidth = 2.4;
+    const spikes = tier === 3 ? 9 : tier === 2 ? 6 : 4;
+    for (let i = 0; i < spikes; i++) {
+      const a = (i / spikes) * TAU + 0.3;
+      ctx.beginPath(); ctx.moveTo(Math.cos(a) * 20, Math.sin(a) * 20); ctx.lineTo(Math.cos(a) * (tier === 3 ? 44 : 36), Math.sin(a) * (tier === 3 ? 44 : 36)); ctx.stroke();
+    }
+    if (b.queue?.length || b.progress < 1) {
+      ctx.strokeStyle = 'rgba(180,101,255,0.5)'; ctx.lineWidth = 1.4;
+      circle(ctx, 0, 0, 40, null, `rgba(180,101,255,${pulse})`, 1.2);
+    }
+  },
+  extractor(ctx, b, t, dark) {
+    circle(ctx, 0, 0, 25, '#3a2444', dark, 2);
+    circle(ctx, 0, 0, 18, '#22122a', dark, 1);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * TAU + t * 0.6;
+      circle(ctx, Math.cos(a) * 15, Math.sin(a) * 15, 4.6, '#8a4fa3', dark, 1);
+      ctx.strokeStyle = '#c98fdc'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(Math.cos(a) * 15, Math.sin(a) * 15); ctx.lineTo(Math.cos(a) * 6, Math.sin(a) * 6); ctx.stroke();
+    }
+    circle(ctx, 0, 0, 6, `rgba(255,176,58,${0.5 + Math.sin(t * 3) * 0.2})`);
+  },
+  spawningPool(ctx, b, t, dark) {
+    circle(ctx, 0, 0, 32, '#2f1e38', '#160a1c', 2);
+    circle(ctx, 0, 0, 25, '#3f2650', null);
+    const pulse = 0.5 + Math.sin(t * 2.2) * 0.2;
+    circle(ctx, 0, 0, 20, `rgba(125,255,176,${pulse * 0.35})`);
+    circle(ctx, 0, 0, 20, null, '#a9f0c8', 1.4);
+    for (let i = 0; i < 5; i++) {
+      const a = t * 0.9 + i * 1.3;
+      const r = 8 + (i % 3) * 4;
+      circle(ctx, Math.cos(a) * r, Math.sin(a) * r, 2 + (Math.sin(t * 3 + i) + 1) * 1.2, 'rgba(200,255,220,0.75)');
+    }
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * TAU + 0.4;
+      poly(ctx, [[Math.cos(a) * 26, Math.sin(a) * 26], [Math.cos(a + 0.2) * 34, Math.sin(a + 0.2) * 34], [Math.cos(a - 0.15) * 32, Math.sin(a - 0.15) * 32]], '#6c3a80', '#1c0c24', 1);
+    }
+  },
+  hydraliskDen(ctx, b, t, dark) {
+    circle(ctx, 0, 0, 34, '#3a2444', '#160a1c', 2);
+    poly(ctx, [[-26, 10], [-18, -16], [0, -26], [18, -16], [26, 10], [10, 22], [-10, 22]], '#4a2458', '#1c0c24', 1.8);
+    circle(ctx, 0, 4, 13, '#1c0c24');
+    circle(ctx, 0, 4, 8, `rgba(255,120,170,${0.35 + Math.sin(t * 2) * 0.15})`);
+    ctx.strokeStyle = '#c98fdc'; ctx.lineWidth = 2;
+    for (let i = 0; i < 6; i++) {
+      const a = -0.9 + i * 0.36;
+      ctx.beginPath(); ctx.moveTo(Math.cos(a) * 20, 8 + Math.sin(a) * 12); ctx.lineTo(Math.cos(a) * 32, 8 + Math.sin(a) * 22); ctx.stroke();
+    }
+    for (let i = 0; i < 3; i++) {
+      circle(ctx, -14 + i * 14, -20, 4.5, '#8a4fa3', '#1c0c24', 1);
+    }
+  },
+  spire(ctx, b, t, dark) {
+    const pulse = 0.55 + Math.sin(t * 1.8) * 0.2;
+    circle(ctx, 0, 0, 30, '#2f1e38', '#160a1c', 2);
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * TAU + t * 0.08;
+      ctx.strokeStyle = i % 2 ? '#8a4fa3' : '#c98fdc'; ctx.lineWidth = i % 2 ? 3 : 2;
+      ctx.beginPath(); ctx.moveTo(Math.cos(a) * 8, Math.sin(a) * 8); ctx.lineTo(Math.cos(a) * 34, Math.sin(a) * 34); ctx.stroke();
+    }
+    circle(ctx, 0, 0, 12, '#4a2458', '#160a1c', 1.4);
+    circle(ctx, 0, 0, 6, `rgba(230,199,255,${pulse})`, '#f6e3ff', 1);
+    circle(ctx, 0, 0, 3, '#ffffff');
+    for (let i = 0; i < 4; i++) {
+      const a = t * 0.7 + (i / 4) * TAU;
+      circle(ctx, Math.cos(a) * 26, Math.sin(a) * 26, 2.4, '#e0b6ff');
+    }
+  },
+  ultraliskCavern(ctx, b, t, dark) {
+    circle(ctx, 0, 0, 38, '#30202a', '#12080e', 2.4);
+    poly(ctx, [[-30, 18], [-24, -14], [0, -30], [24, -14], [30, 18]], '#4a2a34', '#1a0c12', 1.8);
+    // 갈비뼈
+    ctx.strokeStyle = '#d9c0a8'; ctx.lineWidth = 3;
+    for (let i = 0; i < 4; i++) {
+      const a = -0.75 + i * 0.5;
+      ctx.beginPath(); ctx.moveTo(Math.cos(a) * 10, 6 + Math.sin(a) * 10); ctx.lineTo(Math.cos(a) * 28, 12 + Math.sin(a) * 22); ctx.stroke();
+    }
+    circle(ctx, 0, 6, 12, '#12080e');
+    circle(ctx, 0, 6, 7, `rgba(255,160,90,${0.3 + Math.sin(t * 1.6) * 0.12})`);
+  },
+  creepColony(ctx, b, t, dark) {
+    const pulse = 0.6 + Math.sin(t * 2.4) * 0.18;
+    circle(ctx, 0, 0, 22, '#4a2458', '#160a1c', 1.8);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * TAU + t * 0.2;
+      const r = 14 + Math.sin(t * 2 + i) * 2;
+      circle(ctx, Math.cos(a) * r, Math.sin(a) * r, 5.5, '#8a4fa3', '#2a1236', 1);
+      ctx.strokeStyle = '#c98fdc'; ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r); ctx.lineTo(Math.cos(a) * (r + 8), Math.sin(a) * (r + 8)); ctx.stroke();
+    }
+    circle(ctx, 0, 0, 8, `rgba(200,120,255,${pulse})`);
+    circle(ctx, 0, 0, 4, '#f6e3ff');
+  },
+  sunkenColony(ctx, b, t, dark) {
+    circle(ctx, 0, 0, 22, '#3a2440', '#160a1c', 1.8);
+    circle(ctx, 0, 0, 14, '#5a2c6b', null);
+    const sw = Math.sin(t * 1.8) * 0.06;
+    ctx.strokeStyle = '#e6c7ff'; ctx.lineWidth = 3;
+    for (let i = 0; i < 5; i++) {
+      const a = -1.1 + i * 0.55 + sw;
+      const len = 30 + (i % 2) * 6;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len); ctx.stroke();
+      ctx.strokeStyle = '#a97ab4'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(Math.cos(a) * 12, Math.sin(a) * 12); ctx.lineTo(Math.cos(a) * 18, Math.sin(a) * 18); ctx.stroke();
+      ctx.strokeStyle = '#e6c7ff'; ctx.lineWidth = 3;
+    }
+    circle(ctx, 0, 0, 5, '#2a1236');
+  },
+  sporeColony(ctx, b, t, dark) {
+    circle(ctx, 0, 0, 22, '#3a2440', '#160a1c', 1.8);
+    circle(ctx, 0, 0, 15, '#5a2c6b', null);
+    const pulse = 0.6 + Math.sin(t * 2.6) * 0.2;
+    circle(ctx, 0, 0, 10, `rgba(160,255,200,${pulse * 0.6})`, '#a9f0c8', 1.4);
+    for (let i = 0; i < 4; i++) {
+      const a = t * 0.8 + (i / 4) * TAU;
+      circle(ctx, Math.cos(a) * (18 + Math.sin(t + i) * 3), Math.sin(a) * (18 + Math.cos(t + i) * 3), 2.6, 'rgba(190,255,215,0.75)');
+    }
+    circle(ctx, 0, 0, 4, '#ffffff');
+  },
 };
 
 // ── 자원 ─────────────────────────────────────────────────────────────────
@@ -610,6 +868,41 @@ export function drawIcon(ctx, key, size = 44) {
       ctx.strokeStyle = '#9fe8ff'; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.moveTo(0, 11); ctx.lineTo(0, -8); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(-8, 0); ctx.lineTo(0, -10); ctx.lineTo(8, 0); ctx.stroke();
+      break;
+    case 'burrow':
+      ctx.strokeStyle = '#e6c7ff'; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.ellipse(0, 7, 11, 4, 0, 0, TAU); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(0, 4); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-5, -3); ctx.lineTo(0, 4); ctx.lineTo(5, -3); ctx.stroke();
+      break;
+    case 'evolve':
+      ctx.strokeStyle = '#c98fdc'; ctx.lineWidth = 3;
+      for (let i = 0; i < 3; i++) {
+        const y = 7 - i * 7;
+        ctx.beginPath(); ctx.moveTo(-9, y); ctx.lineTo(0, y - 6); ctx.lineTo(9, y); ctx.stroke();
+      }
+      break;
+    case 'sunken':
+      ctx.strokeStyle = '#e6c7ff'; ctx.lineWidth = 2.4;
+      for (let i = 0; i < 4; i++) {
+        const a = -0.9 + i * 0.6;
+        ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(Math.cos(a) * 15, 10 - Math.sin(a + 1.3) * 22); ctx.stroke();
+      }
+      break;
+    case 'spore':
+      ctx.strokeStyle = '#a9f0c8'; ctx.lineWidth = 2.4;
+      circle(ctx, 0, 1, 7, 'rgba(169,240,200,0.5)', '#a9f0c8', 2);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * TAU;
+        circle(ctx, Math.cos(a) * 12, 1 + Math.sin(a) * 12, 1.8, '#d9ffe9');
+      }
+      break;
+    case 'strike':
+      ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(0, -13); ctx.lineTo(0, 2); ctx.stroke();
+      ctx.strokeStyle = '#ff8a5c'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(-9, 5); ctx.lineTo(0, 11); ctx.lineTo(9, 5); ctx.stroke();
+      circle(ctx, 0, 2, 5, null, '#ffd166', 2);
       break;
     default:
       ctx.strokeStyle = light; ctx.lineWidth = 2;

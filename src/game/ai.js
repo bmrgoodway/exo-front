@@ -37,7 +37,22 @@ const PLAN = {
     { b: 'pylon', when: () => true },
     { b: 'gateway', when: () => true },
   ],
+  zerg: [
+    { b: 'spawningPool', when: () => true },
+    { b: 'hatchery', when: () => true },
+    { b: 'extractor', when: () => true },
+    { b: 'hydraliskDen', when: () => true },
+    { b: 'creepColony', when: () => true },
+    { evolve: true, when: () => true },
+    { b: 'spire', when: () => true },
+    { b: 'ultraliskCavern', when: () => true },
+    { b: 'creepColony', when: () => true },
+  ],
 };
+
+const MAIN_TYPE = { terran: 'cc', protoss: 'nexus', zerg: 'hatchery' };
+const WORKER_TYPE = { terran: 'scv', protoss: 'probe', zerg: 'drone' };
+const SUPPLY_TYPE = { terran: 'depot', protoss: 'pylon', zerg: 'overlord' };
 
 export class AI {
   constructor(game, owner, level = 'normal') {
@@ -81,14 +96,16 @@ export class AI {
   }
 
   count(kind, type) { return this.mine(kind, type).length; }
-  units() { return this.mine('unit').filter((u) => !['scv', 'probe', 'interceptor'].includes(u.type)); }
-  workers() { return this.mine('unit').filter((u) => ['scv', 'probe'].includes(u.type)); }
+  units() { return this.mine('unit').filter((u) => !['scv', 'probe', 'drone', 'larva', 'overlord', 'interceptor'].includes(u.type)); }
+  workers() { return this.mine('unit').filter((u) => ['scv', 'probe', 'drone'].includes(u.type)); }
   buildings(type) { return this.mine('building', type).filter((b) => b.complete || b.progress > 0.02); }
   hasBuilding(type) { return this.mine('building', type).some((b) => !b.dead); }
   main() {
-    const t = this.faction === 'terran' ? 'cc' : 'nexus';
+    const t = MAIN_TYPE[this.faction] || 'cc';
     return this.mine('building', t).filter((b) => !b.lifted).sort((a, b) => a.id - b.id)[0] || null;
   }
+
+  larvae() { return this.mine('unit', 'larva').filter((u) => !u.reserved && !u.morph); }
 
   think() {
     if (this.g.winner !== null) return;
@@ -101,6 +118,7 @@ export class AI {
     this.manageExpansion();
     this.manageAttack();
     this.manageDefense();
+    this.manageBurrow();
   }
 
   // ── 일꾼 ──────────────────────────────────────────────────────────────
@@ -109,10 +127,18 @@ export class AI {
     const ws = this.workers();
     const main = this.main();
     if (!main) return;
-    const workerType = this.faction === 'terran' ? 'scv' : 'probe';
+    const workerType = WORKER_TYPE[this.faction] || 'scv';
     // 일꾼 양성
     const inQ = main.queue.filter((q) => q.type === workerType).length;
-    if (main.complete && !main.lifted && ws.length + inQ < this.cfg.workers && main.queue.length < 2) {
+    if (this.faction === 'zerg') {
+      // 애벌레가 있을 때만, 병력 변태를 굶기지 않도록 한 기씩만 예약한다
+      if (ws.length + inQ < this.cfg.workers) {
+        const larvae = this.larvae().length;
+        const hs = this.mine('building', 'hatchery').filter((b) => b.complete && !b.lifted && b.queue.length < 3).sort((a, b) => a.queue.length - b.queue.length);
+        const target = hs[0];
+        if (target && larvae >= (ws.length < 8 ? 1 : 2) && p.minerals >= 50) g.issueTrain(this.o, target.id, workerType);
+      }
+    } else if (main.complete && !main.lifted && ws.length + inQ < this.cfg.workers && main.queue.length < 2) {
       if (p.minerals >= 50 && p.supplyUsed + 1 <= Math.min(100, p.supplyCap)) g.issueTrain(this.o, main.id, workerType);
     }
     // 유휴 일꾼 → 채집
@@ -125,7 +151,7 @@ export class AI {
     // 가스 간헐천에 일꾼 배치 (건설 중인 일꾼은 건드리지 않는다)
     const gasB = this.mine('building').filter((b) => BUILDINGS[b.type]?.onGeyser && b.complete && !b.dead);
     if (!gasB.length) return;
-    const gasTarget = Math.min(this.cfg.gasWorkers, 3 * gasB.length);
+    const gasTarget = Math.min(this.cfg.gasWorkers, 3 * gasB.length, Math.max(0, ws.length - 6));
     let onGas = 0;
     for (const w of ws) {
       const n = g.get(w.order?.node);
@@ -147,15 +173,27 @@ export class AI {
   manageSupply() {
     const g = this.g, p = this.p;
     const need = Math.min(100, p.supplyCap) - p.supplyUsed;
-    const supplyType = this.faction === 'terran' ? 'depot' : 'pylon';
+    if (this.faction === 'zerg') {
+      if (p.supplyCap >= 200) return;
+      const making = this.unitsRaw().some((u) => u.type === 'overlord');
+      const h = this.main();
+      if (!h) return;
+      const inQue = h.queue.some((q) => q.type === 'overlord');
+      if (need > 8 || inQue || (making && need > 2)) return;
+      if (this.larvae().length && p.minerals >= 100) g.issueTrain(this.o, h.id, 'overlord');
+      return;
+    }
+    const supplyType = SUPPLY_TYPE[this.faction] || 'depot';
     const building = this.mine('building').some((b) => b.type === supplyType && !b.complete);
     if (need > 6 || building) return;
     if (p.supplyCap >= 100) return;
     // 너무 많이 지었으면 생략
     const have = this.count('building', supplyType);
-    if (have * (this.faction === 'terran' ? 8 : 8) > p.supplyCap + 16) return;
+    if (have * 8 > p.supplyCap + 16) return;
     this.tryBuild(supplyType);
   }
+
+  unitsRaw() { return this.mine('unit'); }
 
   // ── 테크 ──────────────────────────────────────────────────────────────
   manageTech() {
@@ -163,12 +201,35 @@ export class AI {
     const plan = PLAN[this.faction];
     if (this.planI >= plan.length) return;
     const step = plan[this.planI];
+    if (step.evolve) {
+      const h = this.main();
+      if (!h) return;
+      if ((h.tier || 1) >= 2) { this.planI++; return; }
+      if (this.workers().length < 9) return;
+      if (p.minerals >= 150 && p.gas >= 100 && this.hasBuilding('spawningPool')) {
+        const r = g.issueEvolve(this.o, h.id);
+        if (r.ok) this.planI++;
+      }
+      return;
+    }
     const st = BUILDINGS[step.b];
+    if (!st) { this.planI++; return; }
+    // 미믹은 테크보다 일꾼이 먼저다
+    if (this.faction === 'zerg' && this.workers().length < 8 && p.supplyCap - p.supplyUsed > 4 && !['spawningPool', 'extractor', 'hatchery'].includes(step.b)) return;
+    // 비싼 상위 테크는 병력이 어느 정도 모인 뒤에
+    if (this.faction === 'zerg' && ['spire', 'ultraliskCavern'].includes(step.b) && this.units().length < 6) return;
     if (this.hasBuilding(step.b) && step.b !== 'depot' && step.b !== 'pylon' && step.b !== 'cannon') {
       // 이미 있으면 다음 단계로
-      const dup = { barracks: 2, factory: 2, gateway: 2 };
+      const dup = { barracks: 2, factory: 2, gateway: 2, hatchery: 2, creepColony: 2 };
       const want = dup[step.b] || 1;
       if (this.count('building', step.b) >= want) { this.planI++; return; }
+    }
+    if (this.faction === 'zerg' && st.requiresTier) {
+      const h = this.main();
+      if (h && (h.tier || 1) < st.requiresTier) {
+        if (p.minerals >= 150 && p.gas >= 100) g.issueEvolve(this.o, h.id);
+        return;
+      }
     }
     if (this.faction === 'protoss') {
       // 파일런이 없으면 먼저
@@ -176,7 +237,7 @@ export class AI {
     }
     // 선행 건물
     for (const r of st.requires) if (!this.hasBuilding(r)) {
-      if (this.hasBuilding('pylon') || this.faction === 'terran') this.tryBuild(r);
+      if (this.hasBuilding('pylon') || this.faction !== 'protoss') this.tryBuild(r);
       return;
     }
     // 파일런 동력망이 부족하면 파일런부터
@@ -184,7 +245,7 @@ export class AI {
       if (!this.poweredSpots()) { this.tryBuild('pylon'); return; }
     }
     if (p.minerals < st.cost.m || p.gas < (st.cost.g || 0)) return;
-    if (step.b === 'refinery' || step.b === 'assimilator') {
+    if (step.b === 'refinery' || step.b === 'assimilator' || step.b === 'extractor') {
       if (this.mine('building').some((b) => BUILDINGS[b.type]?.onGeyser && !b.dead)) { this.planI++; return; }
       // 가스 간헐천 위에 짓기
       if (this.tryBuildGas(step.b)) this.planI++;
@@ -199,6 +260,10 @@ export class AI {
   // ── 병력 생산 ─────────────────────────────────────────────────────────
   manageArmy() {
     const g = this.g, p = this.p;
+    // 미믹: 보급이 막히면 오버로드를 먼저 뽑을 수 있게 병력 생산을 잠시 멈춘다
+    if (this.faction === 'zerg' && Math.min(100, p.supplyCap) - p.supplyUsed <= 4) return;
+    // 미믹: 일꾼이 적으면 애벌레 하나는 일꾼 몫으로 남긴다
+    if (this.faction === 'zerg' && this.workers().length < 8 && this.larvae().length < 2) return;
     const prods = this.mine('building').filter((b) => b.complete && !b.lifted && BUILDINGS[b.type].builds.length && !['cc', 'nexus'].includes(b.type));
     if (!prods.length) return;
     // 생산 건물 랠리는 적 방향 집결지로
@@ -219,7 +284,7 @@ export class AI {
     const fac = this.faction;
     const wantAir = this.enemyAir() && (fac === 'terran' ? this.hasBuilding('factory') : this.hasBuilding('gateway'));
     for (const b of prods) {
-      if (b.queue.length >= 2) continue;
+      if (b.queue.length >= (this.faction === 'zerg' ? 3 : 2)) continue;
       const options = this.pickUnits(b, wantAir);
       for (const type of options) {
         const us = UNITS[type];
@@ -251,10 +316,21 @@ export class AI {
       if (t === 'barracks') return ['marine', 'marine', 'pyro', 'medic', 'marine'];
       if (t === 'factory') return wantAir ? ['goliath', 'goliath', 'tank'] : ['tank', 'vulture', 'goliath'];
       if (t === 'starport') return ['wraith'];
-    } else {
+    } else if (this.faction === 'protoss') {
       if (t === 'gateway') return ['zealot', 'dragoon', 'zealot', 'dragoon', 'templar', 'dt'];
       if (t === 'robotics') return ['observer'];
       if (t === 'stargate') return ['carrier'];
+    } else if (this.faction === 'zerg') {
+      if (t === 'hatchery') {
+        if (this.hasBuilding('hydraliskDen')) {
+          const opts = ['hydralisk', 'hydralisk', 'zergling', 'hydralisk'];
+          if (this.hasBuilding('spire')) opts.push('mutalisk');
+          if (this.hasBuilding('ultraliskCavern')) opts.push('ultralisk');
+          if (this.hasBuilding('hydraliskDen')) opts.push('lurker');
+          return opts;
+        }
+        return ['zergling', 'zergling'];
+      }
     }
     return [];
   }
@@ -268,6 +344,12 @@ export class AI {
     if (type === 'medic') return n < Math.max(1, Math.floor(this.count('unit', 'marine') * 0.25));
     if (type === 'dt') return n < 4;
     if (type === 'wraith') return n < 6;
+    if (type === 'zergling') return n < Math.max(6, Math.round(this.cfg.wave * 0.4));
+    if (type === 'hydralisk') return n < Math.max(10, this.cfg.wave);
+    if (type === 'lurker') return n < 6;
+    if (type === 'mutalisk') return n < 8;
+    if (type === 'ultralisk') return n < 4;
+    if (type === 'overlord') return false;
     return true;
   }
 
@@ -297,16 +379,16 @@ export class AI {
       grp.n++;
     }
     groups.sort((a, b) => Math.hypot(a.cx - main.x, a.cy - main.y) - Math.hypot(b.cx - main.x, b.cy - main.y));
+    const mt0 = MAIN_TYPE[this.faction] || 'cc';
     const g2 = groups.find((x) => {
       const d = Math.hypot(x.cx - main.x, x.cy - main.y);
       if (d <= 8 * TILE || d >= 46 * TILE) return false;
       if (this.enemyNear(x.cx, x.cy, 9)) return false;
-      const mt = this.faction === 'terran' ? 'cc' : 'nexus';
-      if (this.mine('building', mt).some((b) => !b.dead && Math.hypot(b.x - x.cx, b.y - x.cy) < 9 * TILE)) return false;
+      if (this.mine('building', mt0).some((b) => !b.dead && Math.hypot(b.x - x.cx, b.y - x.cy) < 9 * TILE)) return false;
       return true;
     });
     if (!g2) return;
-    const type = this.faction === 'terran' ? 'cc' : 'nexus';
+    const type = MAIN_TYPE[this.faction] || 'cc';
     const st = BUILDINGS[type];
     if (p.minerals < st.cost.m) return;
     const spot = this.findSpot(type, g2.cx / TILE, g2.cy / TILE, 9);
@@ -329,7 +411,7 @@ export class AI {
     const enemyB = this.enemyBuildings();
     if (!enemyB.length) return;
     const enemyArmy = this.unitsOf(this.enemy);
-    const finish = enemyArmy.length <= 3 && enemyB.length <= 5;
+    const finish = army.length >= 8 && enemyArmy.length <= 3 && enemyB.length <= 5;
     const threshold = this.cfg.wave;
     if (!this.attacking) {
       const stronger = army.length >= 6 && army.length >= (enemyArmy.length + 1) * 1.5;
@@ -381,7 +463,7 @@ export class AI {
 
   unitsOf(o) {
     const out = [];
-    for (const e of this.g.ents.values()) if (e.owner === o && e.kind === 'unit' && !e.dead && !['scv', 'probe', 'interceptor'].includes(e.type)) out.push(e);
+    for (const e of this.g.ents.values()) if (e.owner === o && e.kind === 'unit' && !e.dead && !['scv', 'probe', 'drone', 'larva', 'overlord', 'interceptor'].includes(e.type)) out.push(e);
     return out;
   }
 
@@ -401,6 +483,36 @@ export class AI {
       this.defT = g.time;
       const need = home.filter((u) => !u.order || ['idle', 'hold', 'attack'].includes(u.order.type));
       if (need.length) g.issueMove(this.o, need.map((u) => u.id), threat.x, threat.y, true);
+    }
+    // 미믹: 위협이 있으면 점막 군락을 가시 촉수로 바꿔 방어진을 만든다
+    if (this.faction === 'zerg' && this.count('building', 'sunkenColony') < 3 && this.count('building', 'sporeColony') < 1) {
+      const colony = this.mine('building', 'creepColony').find((b) => b.complete);
+      if (colony && this.p.minerals >= 120) {
+        const into = this.enemyAir() && this.count('building', 'sporeColony') < 1 ? 'sporeColony' : 'sunkenColony';
+        g.issueMorphColony(this.o, colony.id, into);
+      }
+    }
+  }
+
+  // 러커는 적이 가까워지면 잠복하고, 적이 없으면 다시 일어난다
+  manageBurrow() {
+    if (this.faction !== 'zerg') return;
+    for (const u of this.mine('unit', 'lurker')) {
+      if (u.burrowed) {
+        let near = false;
+        for (const e of this.g.ents.values()) {
+          if (e.owner !== this.enemy || e.dead) continue;
+          if (Math.hypot(e.x - u.x, e.y - u.y) < 9 * TILE) { near = true; break; }
+        }
+        if (!near && this.g.time - (u.burrowT || 0) > 6) { this.g.issueAbility(this.o, [u.id], 'burrow'); u.burrowT = this.g.time; }
+      } else {
+        let near = false;
+        for (const e of this.g.ents.values()) {
+          if (e.owner !== this.enemy || e.dead || e.air) continue;
+          if (Math.hypot(e.x - u.x, e.y - u.y) < 8 * TILE) { near = true; break; }
+        }
+        if (near) { this.g.issueAbility(this.o, [u.id], 'burrow'); u.burrowT = this.g.time; }
+      }
     }
   }
 
@@ -435,6 +547,7 @@ export class AI {
 
   // 짓다 만 건물에 일꾼을 다시 붙인다
   resumeBuilds() {
+    if (this.faction === 'zerg') return; // 미믹 구조물은 스스로 자란다
     const g = this.g;
     const builders = this.workers().filter((w) => w.order?.type === 'construct').length;
     if (builders >= (this.level === 'hard' ? 3 : 2)) return;

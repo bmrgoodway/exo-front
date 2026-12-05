@@ -12,10 +12,11 @@ import { Sfx } from './game/audio.js';
 import { Net, makeRoomCode } from './game/net.js';
 import {
   UNITS, BUILDINGS, FACTIONS, BUILD_LIST, TRAIN_HOTKEY, ABILITIES,
-  costText, DAMAGE_NAME, SIZE_NAME, TILE,
+  costText, DAMAGE_NAME, SIZE_NAME, TILE, isWorkerType, buildingName,
 } from './game/data.js';
 import { MAPS, buildMap } from './game/map.js';
 import { drawIcon, drawUnit, drawBuilding, drawResIcon, factionColor } from './game/draw.js';
+import { MISSIONS, ACTS, Campaign, missionById, nextMission } from './game/campaign.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -72,6 +73,12 @@ const S = {
   overShown: false,
   eventsSeen: 0,
   buildMeta: null,
+  campaign: null,
+  campaignMission: null,
+  nextMission: null,
+  freeCampaign: local.get('campaignFree', false),
+  strikeMode: false,
+  objT: 0,
 };
 
 const sfx = new Sfx();
@@ -121,6 +128,11 @@ function initMenu() {
   // 시작
   $('#btnStart').addEventListener('click', () => startSolo());
   $('#btnStart2').addEventListener('click', () => startSolo());
+  $('#btnCampaign').addEventListener('click', () => openCampaign());
+  $('#btnCampaignClose').addEventListener('click', () => { $('#campaignModal').hidden = true; });
+  $('#btnBriefClose').addEventListener('click', () => { $('#briefModal').hidden = true; });
+  $('#btnMissionStart').addEventListener('click', () => { if (S.briefMission) startCampaignMission(S.briefMission); });
+  $('#btnMissionBack').addEventListener('click', () => { $('#briefModal').hidden = true; openCampaign(); });
   $('#btnHelp').addEventListener('click', () => { $('#helpModal').hidden = false; });
   $('#btnHelpClose').addEventListener('click', () => { $('#helpModal').hidden = true; });
   $('#btnOnline').addEventListener('click', () => openOnline());
@@ -129,8 +141,26 @@ function initMenu() {
   $('#btnPause').addEventListener('click', () => setPaused(true));
   $('#btnResume').addEventListener('click', () => setPaused(false));
   $('#btnQuit').addEventListener('click', () => { if (S.game && !S.over) { S.game.winner = 1 - S.myOwner; } });
-  $('#btnAgain').addEventListener('click', () => { if (S.role === 'guest') { showMenu(); } else startSolo(); });
-  $('#btnMenu').addEventListener('click', () => showMenu());
+  $('#btnAgain').addEventListener('click', () => {
+    if (S.campaignMission) {
+      if (S.campaign?.state === 'won' && S.nextMission) { startCampaignMission(S.nextMission.id); return; }
+      startCampaignMission(S.campaignMission.id);
+      return;
+    }
+    if (S.role === 'guest') { showMenu(); } else startSolo();
+  });
+  $('#btnStrike').addEventListener('click', () => {
+    if (!S.campaign) return;
+    if (S.campaign.strikeCd > 0) { toast('아직 재충전 중입니다', 'warn'); return; }
+    S.strikeMode = true;
+    toast('궤도 폭격 좌표를 좌클릭하세요', 'warn');
+    sfx.play('click');
+  });
+  $('#btnMenu').addEventListener('click', () => {
+    const wasCampaign = !!S.campaignMission;
+    showMenu();
+    if (wasCampaign) openCampaign();
+  });
   $('#heroCanvas');
   drawHero($('#heroCanvas'));
   syncSoundBtn();
@@ -157,18 +187,20 @@ function drawFactionArt(cv, fac) {
   const w = cv.width, h = cv.height;
   ctx.clearRect(0, 0, w, h);
   const grd = ctx.createRadialGradient(w * 0.5, h * 0.65, 4, w * 0.5, h * 0.5, w * 0.7);
-  grd.addColorStop(0, fac === 'terran' ? '#1b3a52' : '#3a2f1b');
+  grd.addColorStop(0, fac === 'terran' ? '#1b3a52' : fac === 'protoss' ? '#3a2f1b' : '#2e1a3a');
   grd.addColorStop(1, '#070d13');
   ctx.fillStyle = grd; ctx.fillRect(0, 0, w, h);
+  const small = fac === 'terran' ? 'marine' : fac === 'protoss' ? 'zealot' : 'zergling';
+  const big = fac === 'terran' ? 'tank' : fac === 'protoss' ? 'dragoon' : 'ultralisk';
   ctx.save();
   ctx.translate(w * 0.3, h * 0.62);
-  ctx.scale(2.4, 2.4);
-  drawUnit(ctx, { x: 0, y: 0, type: fac === 'terran' ? 'marine' : 'zealot', radius: 10, facing: -0.4, bob: 0 }, 0.6, { faction: fac, color: FAC (fac) });
+  ctx.scale(2.2, 2.2);
+  drawUnit(ctx, { x: 0, y: 0, type: small, radius: 10, facing: -0.4, bob: 0 }, 0.6, { faction: fac, color: FAC(fac) });
   ctx.restore();
   ctx.save();
   ctx.translate(w * 0.68, h * 0.5);
-  ctx.scale(1.5, 1.5);
-  drawUnit(ctx, { x: 0, y: 0, type: fac === 'terran' ? 'tank' : 'dragoon', radius: 12, facing: 0.5, bob: 0 }, 0.9, { faction: fac, color: FAC(fac) });
+  ctx.scale(1.25, 1.25);
+  drawUnit(ctx, { x: 0, y: 0, type: big, radius: 14, facing: 0.5, bob: 0 }, 0.9, { faction: fac, color: FAC(fac) });
   ctx.restore();
 }
 function FAC(fac) { return FACTIONS[fac]?.color2 || '#9fe0ff'; }
@@ -232,9 +264,12 @@ function drawHero(cv) {
     ['tank', 0.4, 0.55, -0.5], ['medic', 0.3, 0.78, -0.2], ['wraith', 0.22, 0.42, -0.9],
     ['zealot', 0.7, 0.42, 2.4], ['zealot', 0.76, 0.5, 2.5], ['dragoon', 0.64, 0.34, 2.3],
     ['templar', 0.8, 0.36, 2.6], ['dt', 0.86, 0.52, 2.4], ['carrier', 0.72, 0.2, 2.5],
+    ['zergling', 0.52, 0.8, -0.2], ['zergling', 0.57, 0.84, -0.1], ['hydralisk', 0.47, 0.72, -0.3],
+    ['lurker', 0.6, 0.74, 0.2], ['mutalisk', 0.5, 0.34, -0.8], ['ultralisk', 0.56, 0.56, -0.4],
   ];
   for (const [type, px, py, f] of units) {
-    const fac = ['zealot', 'dragoon', 'templar', 'dt', 'carrier'].includes(type) ? 'protoss' : 'terran';
+    const fac = ['zealot', 'dragoon', 'templar', 'dt', 'carrier'].includes(type) ? 'protoss'
+      : ['zergling', 'hydralisk', 'lurker', 'mutalisk', 'ultralisk'].includes(type) ? 'zerg' : 'terran';
     ctx.save(); ctx.translate(w * px, h * py); ctx.scale(1.35, 1.35);
     drawUnit(ctx, { x: 0, y: 0, type, radius: UNITS[type].radius, facing: f, bob: 0, id: 2 }, 0.7 + px,
       { faction: fac, color: FACTIONS[fac].color2, teamColor: FACTIONS[fac].color });
@@ -290,11 +325,16 @@ function showMenu() {
   S.over = false;
   S.overShown = false;
   S.ai = null;
+  S.campaign = null;
+  S.campaignMission = null;
+  S.nextMission = null;
+  S.strikeMode = false;
   S.selection = [];
   $('#scrGame').hidden = true;
   $('#scrMenu').hidden = false;
   $('#overOverlay').hidden = true;
   $('#pauseOverlay').hidden = true;
+  $('#objPanel').hidden = true;
   document.body.classList.remove('playing');
   S.muted = local.get('muted', false);
   sfx.setMuted(S.muted);
@@ -303,7 +343,10 @@ function showMenu() {
 
 // ── 게임 시작 ─────────────────────────────────────────────────────────────
 function pickEnemyFaction() {
-  if (S.enemyFac === 'random') return Math.random() < 0.5 ? 'terran' : 'protoss';
+  if (S.enemyFac === 'random') {
+    const pool = ['terran', 'protoss', 'zerg'];
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
   return S.enemyFac;
 }
 
@@ -316,6 +359,9 @@ function startSolo(cfg = {}) {
   game.onSfx = (name) => sfx.play(name);
   S.game = game;
   S.ai = new AI(game, 1, diff);
+  S.campaign = null;
+  S.campaignMission = null;
+  S.nextMission = null;
   S.role = 'solo';
   S.myOwner = 0;
   S.speed = cfg.speed || S.speed;
@@ -348,15 +394,145 @@ function setupGameCommon() {
   S.eventsSeen = 0;
   S.lastCardSig = '';
   S.apm = [];
+  S.strikeMode = false;
   $('#miniTag').textContent = g.map.name;
   $('#myFac').textContent = FACTIONS[S.role === 'guest' ? g.players[1].faction : g.players[S.myOwner].faction].name;
+  const myFacObj = FACTIONS[S.role === 'guest' ? g.players[1].faction : g.players[S.myOwner].faction];
+  const dot = $('.res .rtag .dot');
+  if (dot && myFacObj) { dot.style.background = myFacObj.color; dot.style.boxShadow = `0 0 10px ${myFacObj.color}`; }
   $('#overOverlay').hidden = true;
   $('#pauseOverlay').hidden = true;
   $('#alertBar').hidden = true;
+  const again = $('#btnAgain');
+  if (again) again.textContent = '한 번 더';
+  const menuBtn = $('#btnMenu');
+  if (menuBtn) menuBtn.textContent = '메뉴로';
+  $('#objPanel').hidden = !S.campaign;
+  if (S.campaign) updateObjPanel(true);
   drawResIcons();
   if (S.role === 'guest') {
     // 게스트는 스냅샷을 받아 그린다
   }
+}
+
+// ── 캠페인 ───────────────────────────────────────────────────────────────
+function campaignSave() {
+  const s = local.get('campaign', { cleared: [] });
+  if (!s || !Array.isArray(s.cleared)) return { cleared: [] };
+  return s;
+}
+function isCleared(id) { return campaignSave().cleared.includes(id); }
+function markCleared(id) {
+  const s = campaignSave();
+  if (!s.cleared.includes(id)) { s.cleared.push(id); local.set('campaign', s); }
+}
+function campaignUnlocked(m) {
+  if (S.freeCampaign) return true;
+  const i = MISSIONS.findIndex((x) => x.id === m.id);
+  if (i <= 0) return true;
+  return isCleared(MISSIONS[i - 1].id);
+}
+
+function openCampaign() {
+  renderCampaign();
+  $('#campaignModal').hidden = false;
+  sfx.play('click');
+}
+
+function renderCampaign() {
+  const body = $('#campaignBody');
+  if (!body) return;
+  body.innerHTML = '';
+  for (const act of ACTS) {
+    const sec = document.createElement('section');
+    sec.className = `act act-${act.id}`;
+    sec.innerHTML = `<header><span>ACT ${act.id}</span><b>${act.name}</b><small>${act.en}</small><em>“${act.line}”</em></header>`;
+    const grid = document.createElement('div');
+    grid.className = 'mission-grid';
+    for (const m of MISSIONS.filter((x) => x.act === act.id)) {
+      const unlocked = campaignUnlocked(m);
+      const cleared = isCleared(m.id);
+      const card = document.createElement('button');
+      card.className = `mission fac-${m.faction}${cleared ? ' cleared' : ''}${unlocked ? '' : ' locked'}`;
+      card.disabled = !unlocked;
+      card.innerHTML = `<span class="mno">${String(m.no).padStart(2, '0')}</span><b>${m.title}</b><small>${FACTIONS[m.faction].name} · ${MAPS.find((x) => x.id === m.mapId)?.name || ''}</small><i>${cleared ? '✓ 클리어' : unlocked ? '작전 개시 →' : '잠김'}</i>`;
+      card.addEventListener('click', () => { $('#campaignModal').hidden = true; openBrief(m.id); });
+      grid.appendChild(card);
+    }
+    sec.appendChild(grid);
+    body.appendChild(sec);
+  }
+  const t = $('#freeToggle');
+  t.checked = !!S.freeCampaign;
+  t.onchange = () => { S.freeCampaign = t.checked; local.set('campaignFree', t.checked); renderCampaign(); };
+}
+
+function openBrief(id) {
+  const m = missionById(id);
+  if (!m) return;
+  S.briefMission = id;
+  $('#briefAct').textContent = `ACT ${m.act} · MISSION ${m.no} · ${FACTIONS[m.faction].name}`;
+  $('#briefTitle').textContent = m.title;
+  $('#briefStory').textContent = m.story;
+  $('#briefObjs').innerHTML = m.objectives.map((o, i) => `<li><b>${i + 1}</b><span>${o.text}</span></li>`).join('');
+  $('#briefCond').innerHTML = `<div><b>승리 조건</b>${m.win}</div><div><b>패배 조건</b>${m.lose}</div>`;
+  $('#briefModal').hidden = false;
+  sfx.play('click');
+}
+
+function startCampaignMission(id) {
+  const m = missionById(id);
+  if (!m) return;
+  $('#briefModal').hidden = true;
+  $('#campaignModal').hidden = true;
+  const game = new Game({
+    mapId: m.mapId, p0: m.faction, p1: m.enemy,
+    ai: !!m.ai, aiLevel: m.diff || 'normal', mode: 'campaign',
+  });
+  game.missionMode = true;
+  game.onSfx = (name) => sfx.play(name);
+  S.game = game;
+  S.role = 'solo';
+  S.myOwner = 0;
+  S.speed = 1;
+  S.ai = m.ai ? new AI(game, 1, m.diff || 'normal') : null;
+  S.campaignMission = m;
+  S.nextMission = nextMission(m.id);
+  S.campaign = new Campaign(game, m, {
+    onMsg: (text, kind) => toast(text, kind === 'warn' ? 'warn' : kind === 'bad' ? 'bad' : kind === 'good' ? 'good' : ''),
+    onWin: () => { markCleared(m.id); },
+  });
+  setupGameCommon();
+  bootGame();
+  toast(`ACT ${m.act} · ${m.no}장 — ${m.title}`, 'good');
+}
+
+function updateObjPanel(force) {
+  const el = $('#objPanel');
+  if (!S.campaign) { if (el) el.hidden = true; return; }
+  const st = S.campaign.status();
+  if (el) el.hidden = false;
+  $('#objAct').textContent = `ACT ${st.act} · MISSION ${st.no}`;
+  $('#objTitle').textContent = st.title;
+  const list = $('#objList');
+  const html = st.objectives.map((o) => `<li class="${o.done ? 'done' : ''}"><i>${o.done ? '✓' : '●'}</i><span>${o.text}</span><em>${o.note || ''}</em><b style="width:${Math.round((o.progress || 0) * 100)}%"></b></li>`).join('');
+  if (list.dataset.sig !== html) { list.innerHTML = html; list.dataset.sig = html; }
+  const sb = $('#btnStrike');
+  if (sb) {
+    sb.hidden = !st.strike;
+    if (st.strike) {
+      sb.disabled = st.strikeCd > 0;
+      sb.innerHTML = `<canvas width="22" height="22"></canvas><span>궤도 폭격</span><small>${st.strikeCd > 0 ? `${Math.ceil(st.strikeCd)}초` : '준비'}</small>`;
+      const cv = sb.querySelector('canvas');
+      if (cv) drawIcon(cv.getContext('2d'), 'strike', 22);
+    }
+  }
+}
+
+function startSoloClearCampaign() {
+  S.campaign = null;
+  S.campaignMission = null;
+  S.nextMission = null;
 }
 
 function bootGame() {
@@ -385,6 +561,7 @@ function loop(ts) {
         S.acc -= TICK;
         if (S.role === 'solo') S.ai?.update(TICK);
         g.update(TICK);
+        if (S.campaign) S.campaign.update(TICK);
         steps++;
         if (g.winner !== null) break;
       }
@@ -460,6 +637,9 @@ function handleEvents() {
       S.alertT = 3.2;
       S.centerOnAlert = true;
       sfx.play('alarm' in {} ? 'alert' : 'alert');
+    } else if (e.type === 'mission') {
+      toast(e.text, e.kind || '');
+      if (e.kind === 'bad') sfx.play('defeat');
     } else if (e.type === 'ready') {
       const nm = BUILDINGS[e.btype]?.name || '건물';
       toast(`${nm} 완성`, 'good');
@@ -486,6 +666,7 @@ function updateHud(ts) {
   $('#resS').textContent = `${p.supplyUsed}/${Math.min(100, p.supplyCap)}`;
   $('#clock').textContent = mmss(g.time);
   $('#apm').textContent = 'APM ' + S.apm.filter((t) => g.time - t < 60).length;
+  if (S.campaign && ts - (S.lastObj || 0) > 260) { S.lastObj = ts; updateObjPanel(); }
   syncSelectionPanel();
   syncCard();
   drawPortraitNow();
@@ -516,11 +697,13 @@ function syncSelectionPanel() {
   const first = ents[0];
   if (ents.length === 1) {
     const st = first.kind === 'building' ? BUILDINGS[first.type] : UNITS[first.type];
-    name.textContent = st?.name || first.type;
+    name.textContent = first.kind === 'building' ? buildingName(first.type, first) : (st?.name || first.type);
     count.textContent = '';
     role.textContent = first.kind === 'building'
       ? (first.complete ? (BUILDINGS[first.type]?.desc || '') : `건설 중 ${Math.round(first.progress * 100)}%`)
-      : (st ? `${costText(st.cost)} · ${first.kills || 0}킬` : '');
+      : (first.type === 'larva' && first.morph)
+        ? `${UNITS[first.morph.type]?.name || ''}으로 변태 중 ${Math.round((1 - first.morph.left / first.morph.total) * 100)}%`
+        : (st ? `${costText(st.cost)} · ${first.kills || 0}킬` : '');
   } else {
     const types = {};
     for (const e of ents) types[e.type] = (types[e.type] || 0) + 1;
@@ -547,19 +730,27 @@ function syncSelectionPanel() {
   const stats = [];
   const st = first.kind === 'building' ? BUILDINGS[first.type] : UNITS[first.type];
   if (first.kind === 'unit' && st) {
-    stats.push(`<span>공격 <b>${st.weapon?.dmg ? st.weapon.dmg * (st.weapon.shots || 1) : '—'}</b></span>`);
-    if (st.weapon?.dmg) stats.push(`<span>${DAMAGE_NAME[st.weapon.type] || ''} · ${SIZE_NAME[first.size] || ''}</span>`);
-    stats.push(`<span>방어 <b>${first.armor}</b></span>`);
-    stats.push(`<span>사거리 <b>${st.weapon?.range || 0}</b></span>`);
-    if (first.kills) stats.push(`<span>킬 <b>${first.kills}</b></span>`);
-    if (first.sieged) stats.push('<span style="color:#ffb03a">공성 모드</span>');
-    if (first.cloakOn || first.cloak === 'always') stats.push('<span style="color:#9fe8ff">은폐</span>');
+    if (first.type === 'larva') {
+      stats.push('<span style="color:#c98fdc">애벌레 — 변태 대기</span>');
+    } else {
+      stats.push(`<span>공격 <b>${st.weapon?.dmg ? st.weapon.dmg * (st.weapon.shots || 1) : '—'}</b></span>`);
+      if (st.weapon?.dmg) stats.push(`<span>${DAMAGE_NAME[st.weapon.type] || ''} · ${SIZE_NAME[first.size] || ''}</span>`);
+      stats.push(`<span>방어 <b>${first.armor}</b></span>`);
+      stats.push(`<span>사거리 <b>${st.weapon?.range || 0}</b></span>`);
+      if (first.kills) stats.push(`<span>킬 <b>${first.kills}</b></span>`);
+      if (st.supply) stats.push(`<span style="color:#9fe8ff">보급 +${st.supply}</span>`);
+      if (first.sieged) stats.push('<span style="color:#ffb03a">공성 모드</span>');
+      if (first.burrowed) stats.push('<span style="color:#c98fdc">잠복</span>');
+      if (first.cloakOn || first.cloak === 'always') stats.push('<span style="color:#9fe8ff">은폐</span>');
+    }
   } else if (first.kind === 'building') {
     stats.push(`<span>방어 <b>${first.armor}</b></span>`);
     stats.push(`<span>시야 <b>${Math.round((st?.sight || 0) / TILE)}타일</b></span>`);
     if (st?.detector) stats.push('<span style="color:#9fe8ff">탐지</span>');
     if (first.lifted) stats.push('<span style="color:#9fe8ff">이륙</span>');
     if (first.powered === false) stats.push('<span style="color:#ffb03a">동력 없음</span>');
+    if (first.type === 'hatchery') stats.push(`<span style="color:#c98fdc">진화 ${['', '1단계', '레어', '하이브'][first.tier || 1]}</span>`);
+    if (st?.creepRadius) stats.push('<span style="color:#c98fdc">점막 생성</span>');
   }
   $('#selStats').innerHTML = stats.join('');
 
@@ -607,7 +798,7 @@ function drawPortraitNow() {
 // ── 커맨드 카드 ──────────────────────────────────────────────────────────
 function cardSignature() {
   const ents = selectedEnts();
-  const q = ents.map((e) => `${e.id}:${e.queue?.length || 0}:${e.complete ? 1 : 0}`).join(',');
+  const q = ents.map((e) => `${e.id}:${e.queue?.length || 0}:${e.complete ? 1 : 0}:${e.tier || 0}:${e.morph ? e.morph.type + Math.ceil(e.morph.left) : ''}:${e.burrowed ? 1 : 0}`).join(',');
   return `${ents.map((e) => e.id).join(',')}|${S.buildMenu ? 1 : 0}|${q}|${S.placing ? S.placing.type : ''}`;
 }
 
@@ -630,7 +821,7 @@ function buildCard() {
 
   const add = (i, entry) => { slots[i] = entry; };
 
-  if (S.buildMenu && ents.some((e) => ['scv', 'probe'].includes(e.type))) {
+  if (S.buildMenu && ents.some((e) => isWorkerType(e.type))) {
     const list = BUILD_LIST[myFac];
     list.forEach((type, i) => {
       const st = BUILDINGS[type];
@@ -641,19 +832,47 @@ function buildCard() {
       });
     });
     add(8, { kind: 'icon', icon: 'back', label: '뒤로', hotkey: 'ESC', action: () => { S.buildMenu = false; S.lastCardSig = ''; buildCard(); } });
+  } else if (ents.length === 1 && ents[0].kind === 'unit' && ents[0].type === 'larva') {
+    const larva = ents[0];
+    let li = 0;
+    for (const u of BUILDINGS.hatchery.builds) {
+      const us = UNITS[u];
+      const block = g.techBlock(S.myOwner, u);
+      add(li++, {
+        kind: 'unit', type: u, label: us.name, hotkey: TRAIN_HOTKEY[u] || '',
+        tip: { name: us.name, cost: costText(us.cost), desc: us.desc + (block ? ` (필요: ${block})` : '') },
+        action: () => act('train', { b: larva.id, u }),
+        disabled: !!block || !!larva.morph,
+      });
+    }
+    add(8, { kind: 'icon', icon: 'cancel', label: '변태', hotkey: '', tip: { name: larva.morph ? '변태 중' : '변태 대기', cost: '', desc: larva.morph ? `${UNITS[larva.morph.type]?.name || ''}으로 변태 중입니다.` : '부화장의 애벌레를 선택해도 변태할 수 있습니다.' }, action: () => {}, disabled: true });
   } else if (ents.length === 1 && ents[0].kind === 'building' && ents[0].complete) {
     const b = ents[0];
     const st = BUILDINGS[b.type];
     let i = 0;
     for (const u of st.builds) {
       const us = UNITS[u];
+      const block = g.techBlock(S.myOwner, u);
       add(i++, {
         kind: 'unit', type: u, label: us.name, hotkey: TRAIN_HOTKEY[u] || '',
-        tip: { name: us.name, cost: costText(us.cost), desc: us.desc },
+        tip: { name: us.name, cost: costText(us.cost), desc: us.desc + (block ? ` (필요: ${block})` : '') },
         action: () => act('train', { b: b.id, u }),
+        disabled: !!block,
       });
     }
-    if (b.type === 'cc' || b.type === 'nexus' || st.builds.length) {
+    if (b.type === 'creepColony') {
+      add(0, { kind: 'icon', icon: 'sunken', label: '가시 촉수', hotkey: 'G', tip: { name: '가시 촉수로 진화', cost: costText(BUILDINGS.sunkenColony.cost), desc: BUILDINGS.sunkenColony.desc }, action: () => act('morphColony', { b: b.id, into: 'sunkenColony' }) });
+      add(1, { kind: 'icon', icon: 'spore', label: '포자 촉수', hotkey: 'P', tip: { name: '포자 촉수로 진화', cost: costText(BUILDINGS.sporeColony.cost), desc: BUILDINGS.sporeColony.desc }, action: () => act('morphColony', { b: b.id, into: 'sporeColony' }) });
+    }
+    if (b.type === 'hatchery') {
+      const tier = b.tier || 1;
+      add(7, {
+        kind: 'icon', icon: 'evolve', label: tier < 2 ? '레어' : tier < 3 ? '하이브' : '완료', hotkey: 'V',
+        tip: { name: tier < 2 ? '군체 레어로 진화' : '군체 하이브로 진화', cost: tier < 2 ? '미네랄 150 · 가스 100' : '미네랄 200 · 가스 150', desc: tier < 2 ? '산란 웅덩이가 필요합니다. 상위 테크와 더 넓은 점막이 열립니다.' : tier < 3 ? '첨탑이 필요합니다. 거수 동굴이 열립니다.' : '이미 최종 단계입니다.' },
+        action: () => act('evolve', { b: b.id }),
+        disabled: tier >= 3,
+      });
+    } else if (b.type === 'cc' || b.type === 'nexus' || st.builds.length) {
       add(6, { kind: 'icon', icon: 'rally', label: '집결지', hotkey: 'R', tip: { name: '집결지 지정', cost: '', desc: '새로 생산한 유닛이 모일 지점을 지정합니다. 우클릭으로도 지정할 수 있습니다.' }, action: () => { S.rallyMode = true; toast('집결지를 지정할 곳을 우클릭하세요'); } });
     }
     if (st.liftable) {
@@ -675,10 +894,10 @@ function buildCard() {
         kind: 'icon', icon: ab, label: meta.name, hotkey: meta.hotkey,
         tip: { name: meta.name, cost: meta.energy ? `에너지 ${meta.energy}` : meta.minerals ? `미네랄 ${meta.minerals}` : '', desc: meta.desc },
         action: () => act('ability', { ability: ab, mouse: ab === 'storm' }),
-        active: ab === 'siege' && ents.some((e) => e.sieged),
+        active: (ab === 'siege' && ents.some((e) => e.sieged)) || (ab === 'burrow' && ents.some((e) => e.burrowed)),
       });
     }
-    if (ents.some((e) => ['scv', 'probe'].includes(e.type))) {
+    if (ents.some((e) => isWorkerType(e.type))) {
       add(5, { kind: 'icon', icon: 'build', label: '건설', hotkey: 'B', tip: { name: '건설', cost: '', desc: '건물을 지을 위치를 고릅니다.' }, action: () => { S.buildMenu = true; S.lastCardSig = ''; buildCard(); } });
     }
   } else if (ents.length && ents[0].kind === 'building') {
@@ -768,6 +987,16 @@ function engineCmd(g, owner, kind, a) {
     }
     case 'train': {
       const r = g.issueTrain(owner, a.b, a.u);
+      if (!r.ok) deny(r.why);
+      break;
+    }
+    case 'evolve': {
+      const r = g.issueEvolve(owner, a.b);
+      if (!r.ok) deny(r.why);
+      break;
+    }
+    case 'morphColony': {
+      const r = g.issueMorphColony(owner, a.b, a.into);
       if (!r.ok) deny(r.why);
       break;
     }
@@ -1072,6 +1301,12 @@ function onLeftDown(ev) {
   const g = S.game;
   if (!g) return;
   const w = worldPos(ev);
+  if (S.strikeMode) {
+    const ok = S.campaign?.strike(w.x, w.y);
+    S.strikeMode = false;
+    if (ok) sfx.play('explosion');
+    return;
+  }
   if (S.pendingAbility) {
     act('abilityAt', { ability: S.pendingAbility, x: w.x, y: w.y });
     S.pendingAbility = null;
@@ -1246,21 +1481,29 @@ function onKeyDown(e) {
 
   const hotkey = k;
   // 건설 메뉴
-  if (hotkey === 'B' && ents.some((x) => ['scv', 'probe'].includes(x.type))) {
+  if (hotkey === 'B' && ents.some((x) => isWorkerType(x.type))) {
     S.buildMenu = !S.buildMenu;
     S.lastCardSig = '';
     return;
   }
-  if (S.buildMenu && ents.some((x) => ['scv', 'probe'].includes(x.type))) {
+  if (S.buildMenu && ents.some((x) => isWorkerType(x.type))) {
     const list = BUILD_LIST[myFac];
     const found = list.find((t) => (BUILDINGS[t].hotkey || '') === hotkey);
     if (found) { beginPlacement(found); return; }
+  }
+  // 애벌레 변태 단축키
+  if (ents.length === 1 && ents[0].type === 'larva') {
+    const u = BUILDINGS.hatchery.builds.find((x) => (TRAIN_HOTKEY[x] || '') === hotkey);
+    if (u) { act('train', { b: ents[0].id, u }); return; }
   }
   // 생산 단축키
   if (ents.length === 1 && ents[0].kind === 'building' && ents[0].complete) {
     const st = BUILDINGS[ents[0].type];
     const u = st.builds.find((x) => (TRAIN_HOTKEY[x] || '') === hotkey);
     if (u) { act('train', { b: ents[0].id, u }); return; }
+    if (hotkey === 'V' && ents[0].type === 'hatchery') { act('evolve', { b: ents[0].id }); return; }
+    if (ents[0].type === 'creepColony' && hotkey === 'G') { act('morphColony', { b: ents[0].id, into: 'sunkenColony' }); return; }
+    if (ents[0].type === 'creepColony' && hotkey === 'P') { act('morphColony', { b: ents[0].id, into: 'sporeColony' }); return; }
     if (hotkey === 'L' && st.liftable) { act('lift', { b: ents[0].id }); return; }
     if (hotkey === 'R') { S.rallyMode = true; toast('집결지를 지정할 곳을 우클릭하세요'); return; }
     if (hotkey === 'X') { act('cancel', { b: ents[0].id }); return; }
@@ -1342,12 +1585,30 @@ function checkOver() {
   const win = g.winner === S.myOwner;
   $('#overTitle').textContent = win ? '승리' : '패배';
   $('#overTitle').style.color = win ? '#5dffa8' : '#ff7a68';
+  const me = g.players[S.myOwner];
+  if (S.campaignMission) {
+    const m = S.campaignMission;
+    $('#overTag').textContent = `ACT ${m.act} · MISSION ${m.no}`;
+    $('#overDesc').textContent = win ? m.win : m.lose;
+    const done = S.campaign?.objectives.filter((o) => o.done).length || 0;
+    const total = S.campaign?.objectives.length || 0;
+    $('#overStats').innerHTML = `
+      <div><b>${mmss(g.time)}</b><span>작전 시간</span></div>
+      <div><b>${done} / ${total}</b><span>목표 달성</span></div>
+      <div><b>${me.kills || 0}</b><span>적 처치</span></div>`;
+    const again = $('#btnAgain');
+    const menuBtn = $('#btnMenu');
+    if (again) again.textContent = win && S.nextMission ? '다음 미션 →' : '다시 도전';
+    if (menuBtn) menuBtn.textContent = '캠페인 목록';
+    setTimeout(() => { $('#overOverlay').hidden = false; }, 900);
+    sfx.play(win ? 'victory' : 'defeat');
+    return;
+  }
   $('#overTag').textContent = S.role === 'guest' ? '1v1 ONLINE' : '전투 종료';
   const foe = g.players[1 - S.myOwner];
   $('#overDesc').textContent = win
     ? `${FACTIONS[foe?.faction]?.name || '적'}의 모든 건물을 파괴했습니다.`
     : `${FACTIONS[foe?.faction]?.name || '적'}에게 기지를 내줬습니다. 다시 도전해 보세요.`;
-  const me = g.players[S.myOwner];
   const lost = foe?.kills || 0;
   $('#overStats').innerHTML = `
     <div><b>${mmss(g.time)}</b><span>전투 시간</span></div>
@@ -1368,4 +1629,4 @@ window.addEventListener('load', () => { renderer.resize(); });
 if (new URL(location.href).searchParams.get('room')) handleRoomLink();
 
 // 디버그/검증용
-window.__EXO = { S, renderer, startSolo, showMenu, Game, AI, act, engineCmd };
+window.__EXO = { S, renderer, startSolo, showMenu, Game, AI, act, engineCmd, startMission: startCampaignMission, openCampaign, openBrief, updateObjPanel };

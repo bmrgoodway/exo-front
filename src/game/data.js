@@ -2,6 +2,7 @@
 // EXO-FRONT — 종족·유닛·건물 데이터
 // 연방 기동대(테란 기반 · 《스타쉽 트루퍼스》 오마주)
 // 에리디안 공학단(프로토스 기반 · 《프로젝트 헤일메리》 로키 오마주)
+// 미믹 군체(저그 기반 · 《엣지 오브 투머로》 모티브)
 // ===========================================================================
 
 export const TILE = 32;
@@ -49,6 +50,24 @@ export const FACTIONS = {
     mainBuilding: 'nexus',
     gasBuilding: 'assimilator',
     detector: 'cannon',
+  },
+  zerg: {
+    id: 'zerg',
+    name: '미믹 군체',
+    en: 'MIMIC SWARM',
+    motto: '기억하고, 적응하고, 다시 덮친다',
+    color: '#b465ff',
+    color2: '#e6c7ff',
+    accent: '#7dffb0',
+    desc: '부화장이 애벌레를 낳고, 애벌레가 병력으로 변태한다. 점막 위에서만 둥지를 틀고, 잠복한 러커가 땅을 찢어 적을 꿰뚫는다. 죽음에서 다시 살아나는 군체 진영.',
+    mechanic: '애벌레 변태 · 점막 건설 · 생체 재생 · 잠복 매복 · 뮤탈 3연쇄',
+    startBuilding: 'hatchery',
+    worker: 'drone',
+    supplyBuilding: 'overlord',
+    mainBuilding: 'hatchery',
+    gasBuilding: 'extractor',
+    detector: 'sporeColony',
+    creep: true,
   },
 };
 
@@ -169,6 +188,70 @@ export const UNITS = {
     weapon: W({ dmg: 0, cd: 1, range: 0 }),
     desc: '소형 드론을 사출해 꾸준히 갉아먹는 모선. 혼자서는 느리지만 무리 지으면 압도적이다.',
   },
+  // ── 미믹 군체 ─────────────────────────────────────────────────────────
+  larva: {
+    name: '애벌레', en: 'LARVA', faction: 'zerg', hotkey: '',
+    cost: { m: 0, g: 0, s: 0 }, hp: 40, armor: 0, size: 'small', speed: 0, sight: 128,
+    radius: 9, buildTime: 0, from: 'hatchery', role: '변태 대기',
+    larva: true,
+    desc: '부화장이 낳는 살아 있는 씨앗. 선택해 원하는 군체 유닛으로 변태시킨다.',
+  },
+  drone: {
+    name: '미믹 드론', en: 'M-DRONE', faction: 'zerg', hotkey: 'D',
+    cost: { m: 50, g: 0, s: 1 }, hp: 45, armor: 0, size: 'small', speed: 96, sight: 232,
+    radius: 8, buildTime: 12, from: 'hatchery', role: '채집·건물 변태',
+    weapon: W({ dmg: 4, cd: 1.0, range: 24 }),
+    desc: '점막을 훑고 미네랄을 물어 오는 일꾼. 건물을 지을 때는 자신의 몸을 구조물로 변태시켜 소모된다.',
+  },
+  overlord: {
+    name: '오버로드', en: 'OVERLORD', faction: 'zerg', hotkey: 'O',
+    cost: { m: 100, g: 0, s: 0 }, hp: 200, armor: 1, size: 'large', speed: 46, sight: 320,
+    radius: 18, buildTime: 24, from: 'hatchery', role: '보급·정찰·탐지',
+    air: true, detector: true, supply: 8,
+    weapon: W({ dmg: 0, cd: 1, range: 0 }),
+    desc: '보급 상한을 8 늘리는 부유 생체 수납고. 공중에서 군체의 눈이 되어 은폐된 적까지 드러낸다.',
+  },
+  zergling: {
+    name: '촉수 링', en: 'TENDRIL LING', faction: 'zerg', hotkey: 'Z',
+    cost: { m: 50, g: 0, s: 1 }, hp: 40, armor: 0, size: 'small', speed: 142, sight: 224,
+    radius: 7, buildTime: 12, from: 'hatchery', role: '속도 근접', spawnCount: 2,
+    requires: ['spawningPool'],
+    weapon: W({ dmg: 5, cd: 0.42, range: 24, projectile: 'melee' }),
+    desc: '애벌레 하나가 두 마리로 갈라져 나온다. 점막 위에서는 더 빠르게 달려 적의 측면을 물어뜯는다.',
+  },
+  hydralisk: {
+    name: '히드라 스파인', en: 'HYDRA SPINE', faction: 'zerg', hotkey: 'H',
+    cost: { m: 100, g: 50, s: 2 }, hp: 90, armor: 0, size: 'medium', speed: 84, sight: 264,
+    radius: 10, buildTime: 20, from: 'hatchery', role: '원거리 지대공',
+    requires: ['hydraliskDen'],
+    weapon: W({ dmg: 12, cd: 0.9, range: 168, type: 'normal', targets: 'both', projectile: 'spine' }),
+    desc: '등의 척추 발사관으로 지상과 공중을 함께 노린다. 값이 싸고 무리를 지으면 화력이 무섭다.',
+  },
+  lurker: {
+    name: '러커', en: 'LURKER', faction: 'zerg', hotkey: 'L',
+    cost: { m: 125, g: 100, s: 2 }, hp: 110, armor: 1, size: 'medium', speed: 96, sight: 256,
+    radius: 11, buildTime: 24, from: 'hatchery', role: '잠복 매복',
+    requires: ['hydraliskDen'],
+    weapon: W({ dmg: 22, cd: 1.7, range: 210, type: 'normal', targets: 'ground', projectile: 'spike', line: 20 }),
+    ability: 'burrow',
+    desc: '잠복하면 땅속에서 일직선으로 가시를 솟구쳐 지상 병력을 꿰뚫는다. 이동 중에는 공격할 수 없다.',
+  },
+  mutalisk: {
+    name: '뮤탈 윙', en: 'MUTAL WING', faction: 'zerg', hotkey: 'M',
+    cost: { m: 100, g: 100, s: 2 }, hp: 100, armor: 0, size: 'small', speed: 152, sight: 288,
+    radius: 10, buildTime: 22, from: 'hatchery', role: '공중 견제',
+    requires: ['spire'], air: true,
+    weapon: W({ dmg: 9, cd: 1.0, range: 132, type: 'normal', targets: 'both', projectile: 'glave', bounce: 2 }),
+    desc: '날개에서 튕기는 글레이브를 뿌려 최대 세 대상에게 연쇄 피해를 준다. 빠른 공중 견제의 주역.',
+  },
+  ultralisk: {
+    name: '울트라 알파', en: 'ULTRA ALPHA', faction: 'zerg', hotkey: 'U',
+    cost: { m: 200, g: 150, s: 4 }, hp: 300, armor: 4, size: 'large', speed: 98, sight: 256,
+    radius: 17, buildTime: 34, from: 'hatchery', role: '중장갑 돌격',
+    requires: ['ultraliskCavern'],
+    weapon: W({ dmg: 30, cd: 1.1, range: 40, type: 'normal', projectile: 'melee', splash: 26 }),
+    desc: '카이저 칼날로 대지를 가르는 거수. 두꺼운 갑각으로 포화를 버티고 방어선을 찢어 버린다.',
+  },
 };
 
 // 건물
@@ -258,7 +341,69 @@ export const BUILDINGS = {
       weapon: W({ dmg: 20, cd: 1.0, range: 232, type: 'normal', targets: 'both', projectile: 'laser' }),
       desc: '지상·공중을 함께 노리는 방어 포탑. 은폐된 적도 드러낸다.' }),
   },
+  // ── 미믹 군체 ─────────────────────────────────────────────────────────
+  hatchery: {
+    ...B({ name: '군체 부화장', en: 'SWARM HATCHERY', hotkey: 'H', faction: 'zerg',
+      cost: { m: 300, g: 0 }, hp: 900, armor: 1, radius: 44, sight: 320, buildTime: 50,
+      supply: 10, creepRadius: 4.8, tier: 1,
+      builds: ['drone', 'overlord', 'zergling', 'hydralisk', 'lurker', 'mutalisk', 'ultralisk'],
+      desc: '군체의 심장. 애벌레를 낳고 자원을 수거한다. 레어·하이브로 진화하면 상위 테크가 열린다.' }),
+  },
+  extractor: {
+    ...B({ name: '추출 구덩이', en: 'EXTRACTOR', hotkey: 'E', faction: 'zerg',
+      cost: { m: 75, g: 0 }, hp: 500, armor: 1, radius: 26, sight: 224, buildTime: 18,
+      onGeyser: true, desc: '가스 간헐천을 살아 있는 펌프로 감싸 가스를 빨아올린다.' }),
+  },
+  spawningPool: {
+    ...B({ name: '산란 웅덩이', en: 'SPAWNING POOL', hotkey: 'P', faction: 'zerg',
+      cost: { m: 150, g: 0 }, hp: 700, armor: 1, radius: 32, sight: 248, buildTime: 26,
+      creep: true, requires: ['hatchery'],
+      desc: '유전자를 끓이는 웅덩이. 촉수 링 변태가 열린다.' }),
+  },
+  hydraliskDen: {
+    ...B({ name: '히드라 굴', en: 'HYDRA DEN', hotkey: 'D', faction: 'zerg',
+      cost: { m: 150, g: 100 }, hp: 750, armor: 1, radius: 34, sight: 248, buildTime: 30,
+      creep: true, requires: ['spawningPool'],
+      desc: '히드라 스파인과 러커의 둥지. 원거리 군체 병력이 여기서 태어난다.' }),
+  },
+  spire: {
+    ...B({ name: '첨탑', en: 'SPIRE', hotkey: 'S', faction: 'zerg',
+      cost: { m: 200, g: 150 }, hp: 600, armor: 1, radius: 30, sight: 288, buildTime: 38,
+      creep: true, requiresTier: 2,
+      desc: '하늘을 찌르는 살아 있는 첨탑. 레어 이상 부화장에서 뮤탈 윙 변태가 열린다.' }),
+  },
+  ultraliskCavern: {
+    ...B({ name: '거수 동굴', en: 'ULTRA CAVERN', hotkey: 'U', faction: 'zerg',
+      cost: { m: 250, g: 200 }, hp: 800, armor: 2, radius: 38, sight: 256, buildTime: 44,
+      creep: true, requiresTier: 3,
+      desc: '거수 울트라 알파가 잠들어 있는 거대한 골갱이. 하이브에서만 열린다.' }),
+  },
+  creepColony: {
+    ...B({ name: '점막 군락', en: 'CREEP COLONY', hotkey: 'C', faction: 'zerg',
+      cost: { m: 75, g: 0 }, hp: 300, armor: 1, radius: 22, sight: 232, buildTime: 18,
+      creep: true, creepRadius: 4.0, requires: ['hatchery'],
+      desc: '점막을 넓히는 살덩이 둥지. 가시 촉수나 포자 촉수로 진화해 방어선을 만든다.' }),
+  },
+  sunkenColony: {
+    ...B({ name: '가시 촉수', en: 'SUNKEN SPINE', hotkey: '', faction: 'zerg',
+      cost: { m: 50, g: 0 }, hp: 400, armor: 2, radius: 22, sight: 288, buildTime: 0,
+      creep: true, requires: ['creepColony'],
+      weapon: W({ dmg: 26, cd: 0.95, range: 210, type: 'normal', targets: 'ground', projectile: 'spine' }),
+      desc: '땅속에서 솟구친 긴 가시로 지상 병력을 찌른다. 점막 군락이 진화한 방어 건물.' }),
+  },
+  sporeColony: {
+    ...B({ name: '포자 촉수', en: 'SPORE SPINE', hotkey: '', faction: 'zerg',
+      cost: { m: 50, g: 0 }, hp: 350, armor: 1, radius: 22, sight: 352, buildTime: 0,
+      creep: true, requires: ['creepColony'], detector: true,
+      weapon: W({ dmg: 20, cd: 1.05, range: 232, type: 'explosive', targets: 'air', projectile: 'spore' }),
+      desc: '포자 한 줌을 공중으로 터뜨려 비행 병력을 막고, 은폐된 적까지 드러낸다.' }),
+  },
 };
+
+export const WORKER_TYPES = ['scv', 'probe', 'drone'];
+export const isWorkerType = (t) => WORKER_TYPES.includes(t);
+export const MAIN_TYPES = ['cc', 'nexus', 'hatchery'];
+export const ZERG_NAME_BY_TIER = { 1: '군체 부화장', 2: '군체 레어', 3: '군체 하이브' };
 
 export const ABILITIES = {
   stim: { name: '각성제', hotkey: 'T', desc: '체력 10을 대가로 10초 동안 이동 50%·공격 속도 40% 향상.', energy: 0, hp: 10 },
@@ -268,13 +413,21 @@ export const ABILITIES = {
   heal: { name: '치유', hotkey: '-', desc: '주변 생체 보병을 자동으로 치료한다.', energy: 0 },
   storm: { name: '음파 폭풍', hotkey: 'T', desc: '지정 지역에 4초간 음파 폭풍을 일으킨다. 총 112 피해.', energy: 75 },
   carrier: { name: '드론 사출', hotkey: '-', desc: '전투 드론을 자동으로 사출한다. 최대 8기.', energy: 0 },
+  burrow: { name: '잠복', hotkey: 'B', desc: '땅속에 몸을 묻는다. 잠복 중에는 이동할 수 없지만, 원거리 직선 가시로 지상의 적을 꿰뚫는다.', energy: 0 },
 };
 
 // 건물이 짓는 유닛의 단축키 (커맨드 카드 표기용)
 export const TRAIN_HOTKEY = {
   scv: 'S', marine: 'A', pyro: 'F', medic: 'C', vulture: 'V', tank: 'S', goliath: 'G', wraith: 'W',
   probe: 'S', zealot: 'Z', dragoon: 'D', templar: 'T', dt: 'K', observer: 'O', carrier: 'R',
+  drone: 'D', overlord: 'O', zergling: 'Z', hydralisk: 'H', lurker: 'L', mutalisk: 'M', ultralisk: 'U',
 };
+
+// 건물 표시 이름 (부화장은 진화 단계에 따라 달라진다)
+export function buildingName(type, ent) {
+  if (type === 'hatchery') return ZERG_NAME_BY_TIER[ent?.tier || 1] || ZERG_NAME_BY_TIER[1];
+  return BUILDINGS[type]?.name || type;
+}
 
 export function unitStat(type) { return UNITS[type] || null; }
 export function buildingStat(type) { return BUILDINGS[type] || null; }
@@ -290,6 +443,7 @@ export function costText(cost) {
 export const BUILD_LIST = {
   terran: ['cc', 'depot', 'refinery', 'barracks', 'factory', 'starport', 'turret'],
   protoss: ['nexus', 'pylon', 'assimilator', 'gateway', 'robotics', 'stargate', 'cannon'],
+  zerg: ['hatchery', 'extractor', 'spawningPool', 'hydraliskDen', 'spire', 'ultraliskCavern', 'creepColony'],
 };
 
 export const START = { minerals: 400, gas: 0, workers: 6, supplyCap: 10 };

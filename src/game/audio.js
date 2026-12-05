@@ -80,6 +80,9 @@ export class Sfx {
       case 'storm': osc('sine', 700, 120, 0.7, 0.10 * vol); noise(0.7, 0.08 * vol, 500, 0.6); break;
       case 'build': osc('triangle', 300, 460, 0.1, 0.07 * vol); osc('triangle', 460, 620, 0.1, 0.06 * vol, now + 0.09); break;
       case 'train': osc('square', 620, 760, 0.08, 0.05 * vol); break;
+      case 'morph': osc('sine', 180, 520, 0.28, 0.08 * vol); noise(0.26, 0.05 * vol, 380, 0.7); break;
+      case 'spike': noise(0.18, 0.12 * vol, 1500, 1.4); osc('sawtooth', 820, 240, 0.16, 0.06 * vol); break;
+      case 'glave': osc('triangle', 980, 520, 0.12, 0.05 * vol); osc('triangle', 720, 360, 0.1, 0.04 * vol, now + 0.06); break;
       case 'cancel': osc('square', 420, 240, 0.12, 0.06 * vol); break;
       case 'error': osc('square', 180, 120, 0.16, 0.08 * vol); break;
       case 'ready': osc('sine', 720, 720, 0.10, 0.06 * vol); osc('sine', 960, 960, 0.14, 0.05 * vol, now + 0.1); break;

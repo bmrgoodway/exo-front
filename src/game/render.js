@@ -64,6 +64,8 @@ export class Renderer {
     this.game = game;
     this.bakeTerrain(game.map);
     this.bakeMinimap(game.map);
+    this.creepCanvas = null;
+    this.creepVersion = -1;
     this.fogScale = 4;
     this.fog = document.createElement('canvas');
     this.fog.width = game.map.w * this.fogScale;
@@ -249,6 +251,9 @@ export class Renderer {
     const sh = Math.min(this.terrain.height, Math.ceil(vr.y1)) - sy;
     if (sw > 0 && sh > 0) ctx.drawImage(this.terrain, sx, sy, sw, sh, sx, sy, sw, sh);
 
+    // 점막
+    if (game.creep) this.drawCreep(ctx, game, vr);
+
     const owner = opts.myOwner ?? 0;
     const sel = opts.selection || [];
     const selSet = new Set(sel);
@@ -363,6 +368,19 @@ export class Renderer {
       ctx.strokeStyle = valid ? '#5dffa8' : '#ff5b46';
       ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(c.x, c.y, radius + 6, 0, TAU); ctx.stroke();
+      if (BUILDINGS[type]?.creep) {
+        const ok = !!game.creepAtTile(tx, ty);
+        ctx.strokeStyle = ok ? 'rgba(180,101,255,0.8)' : 'rgba(255,91,70,0.9)';
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath(); ctx.arc(c.x, c.y, radius + 12, 0, TAU); ctx.stroke();
+        ctx.setLineDash([]);
+        if (!ok) {
+          ctx.fillStyle = 'rgba(255,120,100,0.95)';
+          ctx.font = 'bold 11px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('점막 위에만 건설 가능', c.x, c.y - radius - 20);
+        }
+      }
     }
 
     // 선택 상자
@@ -376,9 +394,80 @@ export class Renderer {
 
     // 시야 안개
     this.renderFog(ctx, game, owner, vr);
+
+    // 캠페인 표식 (안개 위에 그려 목표 지점을 항상 보이게)
+    for (const mk of game.markers || []) {
+      ctx.save();
+      ctx.strokeStyle = mk.done ? 'rgba(93,255,168,0.75)' : 'rgba(255,209,102,0.85)';
+      ctx.lineWidth = 2 / z;
+      ctx.setLineDash([7 / z, 7 / z]);
+      ctx.lineDashOffset = -t * 14;
+      ctx.beginPath(); ctx.arc(mk.x, mk.y, mk.r || 56, 0, TAU); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(6,10,15,0.72)';
+      const label = mk.label || '';
+      ctx.font = 'bold 12px system-ui, sans-serif';
+      const tw = ctx.measureText(label).width;
+      ctx.fillRect(mk.x - tw / 2 - 6, mk.y - (mk.r || 56) - 22, tw + 12, 17);
+      ctx.fillStyle = mk.done ? 'rgba(120,255,180,0.95)' : 'rgba(255,228,160,0.95)';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, mk.x, mk.y - (mk.r || 56) - 9);
+      ctx.restore();
+    }
     ctx.restore();
 
     // 화면 가장자리 비네트
+    ctx.restore();
+  }
+
+  drawCreep(ctx, game, vr) {
+    if (this.creepVersion !== game.creepVersion || !this.creepCanvas) {
+      this.creepVersion = game.creepVersion;
+      const m = game.map, S = 8;
+      // 1) 타일 단위 점막 마스크
+      const small = document.createElement('canvas');
+      small.width = m.w; small.height = m.h;
+      const sg = small.getContext('2d');
+      for (let y = 0; y < m.h; y++) {
+        for (let x = 0; x < m.w; x++) {
+          if (!game.creep[y * m.w + x]) continue;
+          const n = Math.sin(x * 12.9898 + y * 78.233) * 0.5 + 0.5;
+          sg.fillStyle = `rgba(${Math.round(110 + n * 40)},${Math.round(48 + n * 20)},${Math.round(138 + n * 44)},0.62)`;
+          sg.fillRect(x, y, 1, 1);
+        }
+      }
+      // 2) 늘려서 부드럽게 칠하기 (유기적인 번짐)
+      const c = document.createElement('canvas');
+      c.width = m.w * S; c.height = m.h * S;
+      const g = c.getContext('2d');
+      g.imageSmoothingEnabled = true;
+      g.filter = 'blur(6px)';
+      g.drawImage(small, 0, 0, m.w * S, m.h * S);
+      g.filter = 'none';
+      // 3) 살덩이 결·가장자리
+      for (let y = 0; y < m.h; y++) {
+        for (let x = 0; x < m.w; x++) {
+          if (!game.creep[y * m.w + x]) continue;
+          const n = Math.sin(x * 12.9898 + y * 78.233) * 0.5 + 0.5;
+          if (n > 0.86) {
+            g.strokeStyle = 'rgba(214,166,255,0.30)';
+            g.lineWidth = 1.6;
+            g.beginPath();
+            g.arc(x * S + S / 2, y * S + S / 2, 3 + n * 3, n * 3, n * 3 + 2.2);
+            g.stroke();
+          }
+          const edge = (xx, yy) => xx < 0 || yy < 0 || xx >= m.w || yy >= m.h || !game.creep[yy * m.w + xx];
+          if (edge(x + 1, y) || edge(x - 1, y) || edge(x, y + 1) || edge(x, y - 1)) {
+            g.fillStyle = 'rgba(198,130,240,0.22)';
+            g.fillRect(x * S + 2, y * S + 2, S - 4, S - 4);
+          }
+        }
+      }
+      this.creepCanvas = c;
+    }
+    ctx.save();
+    ctx.globalAlpha = 0.92;
+    ctx.drawImage(this.creepCanvas, 0, 0, game.map.w * TILE, game.map.h * TILE);
     ctx.restore();
   }
 
@@ -491,6 +580,47 @@ export class Renderer {
         case 'land':
           circle(ctx, e.x, e.y, (e.r || 30) + 20 * k, `rgba(180,200,220,${0.2 * (1 - k)})`);
           break;
+        case 'spike':
+          ctx.strokeStyle = `rgba(240,220,255,${0.95 * (1 - k)})`;
+          ctx.lineWidth = 4 * (1 - k) + 1;
+          ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.x2, e.y2); ctx.stroke();
+          ctx.strokeStyle = `rgba(180,101,255,${0.6 * (1 - k)})`;
+          ctx.lineWidth = 9 * (1 - k);
+          ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.x2, e.y2); ctx.stroke();
+          for (let i = 1; i <= 5; i++) {
+            const f = i / 5;
+            const px = e.x + (e.x2 - e.x) * f, py = e.y + (e.y2 - e.y) * f;
+            const nx = -(e.y2 - e.y) / (Math.hypot(e.x2 - e.x, e.y2 - e.y) || 1);
+            const ny = (e.x2 - e.x) / (Math.hypot(e.x2 - e.x, e.y2 - e.y) || 1);
+            ctx.strokeStyle = `rgba(255,240,255,${0.8 * (1 - k)})`;
+            ctx.lineWidth = 1.4;
+            ctx.beginPath(); ctx.moveTo(px - nx * 6 * (1 - k), py - ny * 6 * (1 - k)); ctx.lineTo(px + nx * 6 * (1 - k), py + ny * 6 * (1 - k)); ctx.stroke();
+          }
+          break;
+        case 'glave':
+          ctx.strokeStyle = `rgba(220,160,255,${0.9 * (1 - k)})`;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          const mx = (e.x + e.x2) / 2, my = (e.y + e.y2) / 2 - 16;
+          ctx.moveTo(e.x, e.y); ctx.quadraticCurveTo(mx, my, e.x2, e.y2); ctx.stroke();
+          circle(ctx, e.x2, e.y2, 3 + k * 3, `rgba(230,199,255,${0.6 * (1 - k)})`);
+          break;
+        case 'burrow':
+          circle(ctx, e.x, e.y, 12 + (e.up ? 6 : 14) * k, `rgba(90,60,40,${0.45 * (1 - k)})`);
+          circle(ctx, e.x, e.y, 18, null, `rgba(180,101,255,${0.6 * (1 - k)})`, 1.6);
+          break;
+        case 'morph':
+          circle(ctx, e.x, e.y, (e.r || 20) * (0.4 + k * 0.7), `rgba(180,101,255,${0.35 * (1 - k)})`);
+          circle(ctx, e.x, e.y, (e.r || 20) * (0.6 + k * 0.5), null, `rgba(230,199,255,${0.8 * (1 - k)})`, 2);
+          break;
+        case 'evolve':
+          circle(ctx, e.x, e.y, (e.r || 40) * (0.5 + k), `rgba(255,140,200,${0.25 * (1 - k)})`);
+          circle(ctx, e.x, e.y, (e.r || 40) + 16 * k, null, `rgba(255,200,240,${0.8 * (1 - k)})`, 2.4);
+          for (let i = 0; i < 6; i++) {
+            const a = (i / 6) * TAU + t;
+            circle(ctx, e.x + Math.cos(a) * (e.r || 40) * (0.4 + k * 0.5), e.y + Math.sin(a) * (e.r || 40) * (0.4 + k * 0.5), 3, `rgba(255,220,250,${0.7 * (1 - k)})`);
+          }
+          break;
         default: break;
       }
     }
@@ -528,10 +658,19 @@ export class Renderer {
     // 시야 안개
     const v = game.vis[owner];
     ctx.globalAlpha = 0.85;
+    const cr = game.creep;
     for (let y = 0; y < m.h; y++) {
       for (let x = 0; x < m.w; x++) {
         const s = v[y * m.w + x];
-        if (s === 2) continue;
+        if (s === 2) {
+          if (cr && cr[y * m.w + x]) {
+            ctx.globalAlpha = 0.55;
+            ctx.fillStyle = 'rgba(160,80,200,0.75)';
+            ctx.fillRect(x * S, y * S, S + 0.4, S + 0.4);
+            ctx.globalAlpha = 0.85;
+          }
+          continue;
+        }
         ctx.fillStyle = s === 1 ? 'rgba(4,8,12,0.45)' : 'rgba(2,5,8,0.92)';
         ctx.fillRect(x * S, y * S, S + 0.4, S + 0.4);
       }
