@@ -1,0 +1,635 @@
+// ===========================================================================
+// EXO-FRONT — 벡터/도트 스타일 캔버스 아트 (유닛 · 건물 · 아이콘)
+// ===========================================================================
+import { FACTIONS } from './data.js';
+
+const TAU = Math.PI * 2;
+
+export function factionColor(fac) { return FACTIONS[fac]?.color || '#4aa8ff'; }
+export function ownerColor(game, owner) { return game?.players?.[owner]?.color || '#4aa8ff'; }
+
+function poly(ctx, pts, fill, stroke, lw = 1.4) {
+  ctx.beginPath();
+  pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+  ctx.closePath();
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+}
+function circle(ctx, x, y, r, fill, stroke, lw = 1.4) {
+  ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+}
+function rect(ctx, x, y, w, h, fill, stroke, lw = 1.4) {
+  if (fill) { ctx.fillStyle = fill; ctx.fillRect(x, y, w, h); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.strokeRect(x, y, w, h); }
+}
+
+// ── 유닛 ─────────────────────────────────────────────────────────────────
+// 모든 유닛은 +x 방향이 정면. 그림자는 바깥에서 그린다.
+export function drawUnit(ctx, e, t, opts = {}) {
+  const st = e.st;
+  const fac = opts.faction || (st?.faction) || 'terran';
+  const col = opts.color || '#4aa8ff';
+  const dark = '#0b1118';
+  const x = e.x, y = e.y;
+  const f = e.facing || 0;
+  const sel = opts.selected;
+  const bob = e.air ? Math.sin(t * 3 + (e.bob || 0)) * 1.6 : 0;
+  const team = opts.teamColor || col;
+
+  ctx.save();
+  ctx.translate(x, y);
+  // 선택 링
+  if (sel) {
+    ctx.save();
+    ctx.strokeStyle = '#5dffa8'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.ellipse(0, 5, e.radius + 7, (e.radius + 7) * 0.55, 0, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
+  // 그림자
+  ctx.fillStyle = 'rgba(0,0,0,0.32)';
+  ctx.beginPath(); ctx.ellipse(3, 6 + (e.air ? 10 : 0), e.radius * 1.05, e.radius * 0.62, 0, 0, TAU); ctx.fill();
+
+  ctx.translate(0, bob);
+  if (e.air) {
+    // 공중 유닛은 지면과 분리된 느낌
+    ctx.fillStyle = 'rgba(120,200,255,0.10)';
+    ctx.beginPath(); ctx.ellipse(0, 12 - bob, e.radius * 1.2, 5, 0, 0, TAU); ctx.fill();
+  }
+  ctx.rotate(f);
+  ctx.scale(1, 0.92);
+
+  const type = e.type;
+  const key = type;
+  const art = UNIT_ART[key];
+  if (art) art(ctx, e, t, dark, team, fac, opts);
+  else circle(ctx, 0, 0, e.radius, team, dark, 1.2);
+  ctx.restore();
+
+  // 은폐 shimmer
+  const cloaked = (e.cloak === 'always' || e.cloakOn) && !opts.revealed;
+  if (cloaked) {
+    ctx.save();
+    ctx.globalAlpha = 0.16 + Math.sin(t * 4 + x) * 0.05;
+    ctx.fillStyle = '#9fe8ff';
+    ctx.beginPath(); ctx.ellipse(x, y, e.radius * 1.1, e.radius * 0.8, 0, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+  // 각성제
+  if (e.stimT > 0) {
+    ctx.strokeStyle = 'rgba(255,90,80,0.55)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(x, y, e.radius + 5 + Math.sin(t * 12) * 2, 0, TAU); ctx.stroke();
+  }
+}
+
+const UNIT_ART = {
+  // ── 연방 기동대 ────────────────────────────────────────────────────────
+  scv(ctx, e, t, dark, col) {
+    // 노란 공병 슈트 + 집게 팔
+    poly(ctx, [[-8, -7], [4, -7], [8, -3], [8, 4], [2, 7], [-8, 6]], '#e8b13a', dark);
+    rect(ctx, -3, -5, 6, 5, '#2b3947');
+    rect(ctx, 3, -4, 4, 3, '#7fe3ff');
+    ctx.strokeStyle = '#0b1118'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(1, 1); ctx.lineTo(9, 3); ctx.lineTo(12, 0); ctx.stroke();
+    circle(ctx, 12, 0, 1.8, '#ffd166', dark, 0.8);
+    // 바퀴
+    rect(ctx, -7, -9, 5, 2, '#39485a');
+    rect(ctx, -7, 7, 5, 2, '#39485a');
+  },
+  marine(ctx, e, t, dark, col) {
+    // 강하 보병: 둥근 헬멧 + 라이플
+    poly(ctx, [[-7, -6], [3, -7], [7, -4], [7, 3], [3, 6], [-7, 5]], col, dark);
+    circle(ctx, 1, 0, 4.2, '#dfefff', dark, 1.0);
+    rect(ctx, 1, -1.6, 4, 3.2, '#2bd4ff');
+    rect(ctx, 2, -6.5, 3, 2.4, '#1b2836');
+    rect(ctx, 2, 4.2, 3, 2.4, '#1b2836');
+    ctx.strokeStyle = '#e6f4ff'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(4, 1); ctx.lineTo(13, 1); ctx.stroke();
+    circle(ctx, 5, 0, 1.2, '#ffe9a8');
+  },
+  pyro(ctx, e, t, dark) {
+    poly(ctx, [[-8, -8], [3, -8], [8, -3], [8, 4], [2, 8], [-8, 7]], '#d9682e', dark);
+    circle(ctx, 0, 0, 4, '#ffd9b0', dark, 1);
+    // 연료 탱크
+    circle(ctx, -4, -5, 2.6, '#ffb03a', dark, 1);
+    circle(ctx, -4, 5, 2.6, '#ffb03a', dark, 1);
+    // 분사구
+    rect(ctx, 5, -3, 6, 2, '#39485a');
+    rect(ctx, 5, 1.4, 6, 2, '#39485a');
+    rect(ctx, 10, -2.4, 2, 1.4, '#ff7a2f');
+    rect(ctx, 10, 2, 2, 1.4, '#ff7a2f');
+  },
+  medic(ctx, e, t, dark) {
+    poly(ctx, [[-7, -6], [3, -7], [7, -3], [7, 4], [2, 7], [-7, 6]], '#eef4f8', dark);
+    rect(ctx, -2, -1.4, 5, 2.8, '#ff5b5b');
+    rect(ctx, 0.6, -3.6, 1.8, 7.2, '#ff5b5b');
+    rect(ctx, 4, -5, 4, 1.8, '#9ad4ff');
+    circle(ctx, 0, -7.5, 1.3, '#9ad4ff', dark, 0.7);
+  },
+  vulture(ctx, e, t, dark) {
+    poly(ctx, [[-9, -5], [6, -6], [11, 0], [6, 6], [-9, 5]], '#3f5f80', dark);
+    poly(ctx, [[-4, -4], [4, -3], [6, 0], [4, 3], [-4, 4]], '#9fe0ff', dark, 1);
+    rect(ctx, -6, -8, 7, 2.4, '#2b3947');
+    rect(ctx, -6, 6, 7, 2.4, '#2b3947');
+    rect(ctx, 2, -1.2, 8, 2.4, '#c8e6ff');
+    // 추진 잔광
+    circle(ctx, -9, 0, 2.4, 'rgba(120,220,255,0.55)');
+  },
+  tank(ctx, e, t, dark, col, fac, opts) {
+    const sieged = e.sieged;
+    if (sieged) {
+      poly(ctx, [[-10, -10], [6, -10], [11, -5], [11, 5], [6, 10], [-10, 10]], '#5a6b3f', dark);
+      rect(ctx, -8, -6, 14, 12, '#7f9460', dark, 1);
+      // 긴 포신
+      rect(ctx, 4, -2, 18, 4, '#3d4a33', dark, 1);
+      rect(ctx, 18, -3, 4, 6, '#2a3324', dark, 1);
+      circle(ctx, -2, 0, 4.5, '#a9bd83', dark, 1);
+    } else {
+      poly(ctx, [[-10, -8], [7, -8], [11, -4], [11, 4], [7, 8], [-10, 8]], '#5a6b3f', dark);
+      // 궤도
+      rect(ctx, -9, -10, 18, 3, '#2a3324');
+      rect(ctx, -9, 7, 18, 3, '#2a3324');
+      // 포탑
+      circle(ctx, -1, 0, 5.5, '#93a86c', dark, 1.2);
+      rect(ctx, 1, -2, 14, 4, '#41502f', dark, 1);
+      rect(ctx, 13, -2.8, 3, 5.6, '#2a3324');
+      rect(ctx, -2, -1, 3, 2, '#c8e6ff');
+    }
+  },
+  goliath(ctx, e, t, dark, col) {
+    // 이족 워커
+    rect(ctx, -6, -4, 5, 3, '#2b3947');
+    rect(ctx, -6, 1, 5, 3, '#2b3947');
+    poly(ctx, [[-6, -7], [4, -7], [8, -3], [8, 3], [4, 7], [-6, 7]], '#4d6b8a', dark);
+    // 어깨 미사일 포드
+    rect(ctx, -2, -10, 6, 4, '#39485a', dark, 1);
+    rect(ctx, -2, 6, 6, 4, '#39485a', dark, 1);
+    circle(ctx, 1, -8, 1.2, '#ffb03a');
+    circle(ctx, 1, 8, 1.2, '#ffb03a');
+    circle(ctx, 1, 0, 3.6, '#dfefff', dark, 1);
+    rect(ctx, 4, -1.4, 8, 2.8, '#9ad4ff', dark, 0.9);
+  },
+  wraith(ctx, e, t, dark, col) {
+    // 쐐기형 전투기
+    poly(ctx, [[-10, 0], [-3, -9], [10, -3], [13, 0], [10, 3], [-3, 9]], '#4d6b8a', dark);
+    poly(ctx, [[-3, -5], [6, -2], [6, 2], [-3, 5]], '#9fe0ff', dark, 1);
+    rect(ctx, -2, -1.6, 9, 3.2, '#dfefff');
+    circle(ctx, -8, 0, 2.6, 'rgba(120,220,255,0.5)');
+    circle(ctx, 0, 0, 1.6, '#2bd4ff');
+  },
+  // ── 에리디안 공학단 ────────────────────────────────────────────────────
+  probe(ctx, e, t, dark) {
+    circle(ctx, 0, 0, 7, '#d9b25a', dark, 1.2);
+    circle(ctx, 0, 0, 4.2, '#5ce8d0', dark, 1);
+    circle(ctx, 0, 0, 1.8, '#f4ffe9');
+    ctx.strokeStyle = '#d9b25a'; ctx.lineWidth = 1.4;
+    for (let i = 0; i < 3; i++) {
+      const a = t * 2 + (i / 3) * TAU;
+      ctx.beginPath(); ctx.moveTo(Math.cos(a) * 7, Math.sin(a) * 7); ctx.lineTo(Math.cos(a) * 10.5, Math.sin(a) * 10.5); ctx.stroke();
+    }
+  },
+  zealot(ctx, e, t, dark) {
+    // 황금 갑옷 + 두 개의 정신 칼날
+    poly(ctx, [[-8, -7], [3, -8], [8, -3], [8, 3], [3, 8], [-8, 7]], '#d9b25a', dark);
+    circle(ctx, -1, 0, 4.2, '#f6e3a8', dark, 1);
+    rect(ctx, -1, -1.4, 4, 2.8, '#2bd4ff');
+    // 칼날
+    const glow = 0.6 + Math.sin(t * 8) * 0.2;
+    ctx.strokeStyle = `rgba(120,255,225,${glow})`; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.moveTo(5, -4); ctx.quadraticCurveTo(15, -7, 17, -1); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(5, 4); ctx.quadraticCurveTo(15, 7, 17, 1); ctx.stroke();
+    rect(ctx, -6, -9, 6, 2, '#b08c3e');
+    rect(ctx, -6, 7, 6, 2, '#b08c3e');
+  },
+  dragoon(ctx, e, t, dark) {
+    // 네 발 보행 + 공명 포
+    poly(ctx, [[-9, -7], [3, -8], [9, -4], [9, 4], [3, 8], [-9, 7]], '#b08c3e', dark);
+    circle(ctx, -1, 0, 5.4, '#d9b25a', dark, 1.2);
+    rect(ctx, 2, -2.2, 12, 4.4, '#8f6f2c', dark, 1);
+    circle(ctx, 14, 0, 2.6, '#5ce8d0', dark, 1);
+    for (const s of [-1, 1]) {
+      ctx.strokeStyle = '#6e551f'; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.moveTo(-4, s * 5); ctx.lineTo(-9, s * 10); ctx.stroke();
+    }
+  },
+  templar(ctx, e, t, dark) {
+    // 로브 + 에너지 아치
+    poly(ctx, [[-9, -6], [4, -7], [8, 0], [4, 7], [-9, 6]], '#6b5a9a', dark);
+    circle(ctx, 1, 0, 3.4, '#f6e3a8', dark, 1);
+    const g = 0.55 + Math.sin(t * 5 + e.id) * 0.2;
+    ctx.strokeStyle = `rgba(140,255,230,${g})`; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(2, 0, 8 + Math.sin(t * 4) * 1.5, -1.1, 1.1); ctx.stroke();
+    ctx.beginPath(); ctx.arc(2, 0, 11 + Math.cos(t * 4) * 1.5, -0.9, 0.9); ctx.stroke();
+  },
+  dt(ctx, e, t, dark) {
+    // 어두운 망토 + 초록 칼날
+    poly(ctx, [[-10, -7], [3, -8], [9, 0], [3, 8], [-10, 7]], '#28323f', dark);
+    poly(ctx, [[-4, -5], [4, -3], [5, 0], [4, 3], [-4, 5]], '#101820', null);
+    const glow = 0.55 + Math.sin(t * 6) * 0.2;
+    ctx.strokeStyle = `rgba(120,255,140,${glow})`; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(4, 2); ctx.quadraticCurveTo(14, 8, 17, 2); ctx.stroke();
+    circle(ctx, 5, -2, 1.4, '#b6ffc8');
+  },
+  observer(ctx, e, t, dark) {
+    circle(ctx, 0, 0, 5.4, '#c9d6e0', dark, 1.2);
+    circle(ctx, 1, 0, 2.6, '#5ce8d0', dark, 1);
+    ctx.strokeStyle = '#8fa6b8'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(0, 0, 8, 0, TAU); ctx.stroke();
+  },
+  carrier(ctx, e, t, dark) {
+    poly(ctx, [[-16, -9], [4, -12], [16, -4], [18, 0], [16, 4], [4, 12], [-16, 9], [-10, 0]], '#b08c3e', dark);
+    poly(ctx, [[-8, -4], [6, -5], [10, 0], [6, 5], [-8, 4]], '#d9b25a', dark, 1);
+    circle(ctx, 0, 0, 3.4, '#5ce8d0');
+    // 격납고
+    rect(ctx, -12, -5, 5, 10, '#6e551f', dark, 1);
+  },
+  interceptor(ctx, e, t, dark) {
+    poly(ctx, [[-5, 0], [4, -3.4], [6, 0], [4, 3.4]], '#f6e3a8', dark, 0.9);
+  },
+  mine(ctx, e, t, dark) {
+    circle(ctx, 0, 0, 6, '#2b3947', dark, 1.2);
+    circle(ctx, 0, 0, 3, '#ff5b46');
+    ctx.strokeStyle = '#ffb03a'; ctx.lineWidth = 1.4;
+    for (let i = 0; i < 3; i++) {
+      const a = t * 2 + (i / 3) * TAU;
+      ctx.beginPath(); ctx.moveTo(Math.cos(a) * 5, Math.sin(a) * 5); ctx.lineTo(Math.cos(a) * 9, Math.sin(a) * 9); ctx.stroke();
+    }
+  },
+};
+
+// ── 건물 ─────────────────────────────────────────────────────────────────
+export function drawBuilding(ctx, b, t, opts = {}) {
+  const col = opts.teamColor || '#4aa8ff';
+  const dark = '#0b1118';
+  const x = b.x, y = b.y;
+  const fac = opts.faction || (b.type === 'nexus' || b.type === 'pylon' || b.type === 'gateway' || b.type === 'robotics' || b.type === 'stargate' || b.type === 'cannon' || b.type === 'assimilator' ? 'protoss' : 'terran');
+  const team = col;
+  const prog = b.progress ?? 1;
+  const lift = b.lifted ? (b.alt || 0) : 0;
+
+  ctx.save();
+  ctx.translate(x, y - lift);
+  // 그림자
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath(); ctx.ellipse(4, 8 + lift * 0.6, b.radius * 0.95, b.radius * 0.5, 0, 0, TAU); ctx.fill();
+  if (opts.selected) {
+    ctx.strokeStyle = '#5dffa8'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.ellipse(0, 4, b.radius + 6, (b.radius + 6) * 0.6, 0, 0, TAU); ctx.stroke();
+  }
+  const art = BUILDING_ART[b.type];
+  if (prog < 1) ctx.globalAlpha = 0.45 + 0.55 * prog;
+  if (art) art(ctx, b, t, dark, team, fac, opts);
+  else circle(ctx, 0, 0, b.radius, '#3a4a5c', dark, 1.5);
+  ctx.globalAlpha = 1;
+  // 작업 스캐폴드
+  if (prog < 1) {
+    ctx.strokeStyle = 'rgba(120,220,255,0.75)'; ctx.lineWidth = 1.4;
+    ctx.setLineDash([6, 5]); ctx.lineDashOffset = -t * 20;
+    ctx.beginPath(); ctx.arc(0, 0, b.radius + 3, 0, TAU); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  if (b.queue?.length) {
+    const q = b.queue[0];
+    const p = 1 - Math.max(0, q.left) / q.total;
+    ctx.strokeStyle = '#0c1420'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(0, 0, b.radius + 9, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = '#5dffa8'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 0, b.radius + 9, -Math.PI / 2, -Math.PI / 2 + TAU * p); ctx.stroke();
+  }
+  ctx.restore();
+
+  // 파일런 동력 범위
+  if (b.type === 'pylon' && b.complete) {
+    ctx.save();
+    ctx.strokeStyle = `rgba(92,232,208,${0.10 + Math.sin(t * 1.5) * 0.03})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(x, y, 6.5 * 32, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
+}
+
+const BUILDING_ART = {
+  cc(ctx, b, t, dark, team) {
+    circle(ctx, 0, 0, 40, '#46586b', dark, 2);
+    circle(ctx, 0, 0, 33, '#5a7288', dark, 1.4);
+    circle(ctx, 0, 0, 20, '#7b95ab', dark, 1.2);
+    // 회전 레이더
+    ctx.save(); ctx.rotate(t * 0.4);
+    rect(ctx, -2, -3, 26, 6, '#9ad4ff', dark, 1);
+    circle(ctx, 0, 0, 5, '#2bd4ff', dark, 1);
+    ctx.restore();
+    rect(ctx, -34, -34, 10, 10, '#2b3947');
+    rect(ctx, 24, 24, 10, 10, '#2b3947');
+    // 착륙 패드 표식
+    ctx.strokeStyle = team; ctx.globalAlpha = 0.5; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, 27, 0.4, 1.2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, 27, Math.PI + 0.4, Math.PI + 1.2); ctx.stroke();
+    ctx.globalAlpha = 1;
+  },
+  depot(ctx, b, t, dark) {
+    rect(ctx, -22, -18, 44, 36, '#5a7288', dark, 2);
+    rect(ctx, -18, -14, 36, 12, '#6f8ca4', dark, 1);
+    rect(ctx, -18, 2, 16, 12, '#3a4a5c', dark, 1);
+    rect(ctx, 2, 2, 16, 12, '#3a4a5c', dark, 1);
+    ctx.fillStyle = '#ffb03a';
+    rect(ctx, -4, -10, 8, 3, '#ffb03a');
+    rect(ctx, 14, 14, 4, 4, '#ffb03a');
+  },
+  refinery(ctx, b, t, dark) {
+    circle(ctx, 0, 0, 25, '#3a3a44', dark, 2);
+    circle(ctx, 0, 0, 18, '#2a2a33', dark, 1);
+    circle(ctx, 0, 0, 11, '#5a5a68', dark, 1);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * TAU + t * 0.5;
+      circle(ctx, Math.cos(a) * 16, Math.sin(a) * 16, 4.2, '#ffb03a', dark, 1);
+    }
+    ctx.fillStyle = `rgba(255,176,58,${0.35 + Math.sin(t * 3) * 0.15})`;
+    circle(ctx, 0, 0, 6, `rgba(255,176,58,${0.35 + Math.sin(t * 3) * 0.15})`);
+  },
+  barracks(ctx, b, t, dark, team) {
+    poly(ctx, [[-34, -24], [20, -24], [32, -12], [32, 18], [20, 26], [-34, 26]], '#5a7288', dark, 2);
+    rect(ctx, -26, -16, 40, 32, '#3a4a5c', dark, 1.2);
+    // 강하 포드 3기
+    for (let i = 0; i < 3; i++) {
+      const yy = -12 + i * 12;
+      circle(ctx, -6, yy, 5, '#8fa6b8', dark, 1);
+      circle(ctx, -6, yy, 2.4, team);
+    }
+    rect(ctx, 18, -4, 10, 8, '#9ad4ff', dark, 1);
+    ctx.strokeStyle = '#2b3947'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(32, -12); ctx.lineTo(38, -20); ctx.stroke();
+  },
+  factory(ctx, b, t, dark, team) {
+    poly(ctx, [[-36, -26], [26, -26], [38, -14], [38, 20], [26, 28], [-36, 28]], '#46545e', dark, 2);
+    rect(ctx, -30, -18, 52, 36, '#37444e', dark, 1.2);
+    // 크레인
+    ctx.save(); ctx.rotate(Math.sin(t * 0.6) * 0.6);
+    rect(ctx, -6, -4, 34, 8, '#8fa6b8', dark, 1);
+    circle(ctx, 0, 0, 7, '#ffb03a', dark, 1);
+    ctx.restore();
+    rect(ctx, 24, 12, 12, 10, team);
+    // 굴뚝
+    circle(ctx, -22, -20, 4, '#2b3947', dark, 1);
+    ctx.fillStyle = 'rgba(180,200,215,0.25)';
+    circle(ctx, -22 + Math.sin(t) * 3, -26 - (t * 8 % 14), 5, 'rgba(180,200,215,0.22)');
+  },
+  starport(ctx, b, t, dark, team) {
+    circle(ctx, 0, 0, 40, '#37444e', dark, 2);
+    circle(ctx, 0, 0, 32, '#46545e', dark, 1.4);
+    ctx.strokeStyle = '#9ad4ff'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 0, 22, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = team; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(-16, 0); ctx.lineTo(16, 0); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -16); ctx.lineTo(0, 16); ctx.stroke();
+    for (let i = 0; i < 3; i++) {
+      const a = t * 0.8 + (i / 3) * TAU;
+      circle(ctx, Math.cos(a) * 30, Math.sin(a) * 30, 3, '#ffb03a', dark, 0.8);
+    }
+  },
+  turret(ctx, b, t, dark, team) {
+    circle(ctx, 0, 0, 15, '#3a4a5c', dark, 2);
+    circle(ctx, 0, 0, 10, '#4b6076', dark, 1.2);
+    ctx.save(); ctx.rotate(b.facing || 0);
+    rect(ctx, 0, -3, 17, 6, '#8fa6b8', dark, 1.2);
+    rect(ctx, 14, -4, 5, 8, '#ffb03a', dark, 1);
+    ctx.restore();
+    circle(ctx, 0, 0, 4, team);
+  },
+  nexus(ctx, b, t, dark, team) {
+    // 육각 링 + 중앙 크리스탈
+    ctx.save();
+    for (let ring = 0; ring < 2; ring++) {
+      const r = 40 - ring * 9;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * TAU + t * 0.08 * (ring ? -1 : 1);
+        const px = Math.cos(a) * r, py = Math.sin(a) * r;
+        i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = ring ? '#5ce8d0' : '#b08c3e'; ctx.lineWidth = ring ? 2 : 3.4; ctx.stroke();
+    }
+    ctx.restore();
+    circle(ctx, 0, 0, 18, '#2a3340', dark, 1.6);
+    // 크리스탈
+    const pulse = 0.6 + Math.sin(t * 2) * 0.2;
+    poly(ctx, [[0, -22], [10, 0], [0, 22], [-10, 0]], `rgba(92,232,208,${pulse})`, '#d9ffe9', 1);
+    poly(ctx, [[0, -22], [4, 0], [0, 22], [-4, 0]], 'rgba(255,255,255,0.75)', null);
+    circle(ctx, 0, 0, 4, '#ffffff');
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * TAU + t * 0.3;
+      circle(ctx, Math.cos(a) * 30, Math.sin(a) * 30, 2.2, '#5ce8d0');
+    }
+  },
+  pylon(ctx, b, t, dark) {
+    circle(ctx, 0, 0, 15, '#3a3346', dark, 2);
+    const pulse = 0.65 + Math.sin(t * 2.4) * 0.2;
+    poly(ctx, [[0, -16], [7, -4], [4, 12], [-4, 12], [-7, -4]], `rgba(92,232,208,${pulse})`, '#e6fff8', 1.2);
+    circle(ctx, 0, -2, 4, 'rgba(255,255,255,0.9)');
+    circle(ctx, 0, 0, 20, null, `rgba(92,232,208,0.35)`, 1.2);
+  },
+  assimilator(ctx, b, t, dark) {
+    circle(ctx, 0, 0, 25, '#3a3346', dark, 2);
+    circle(ctx, 0, 0, 19, '#2b2536', dark, 1);
+    const pulse = 0.4 + Math.sin(t * 3) * 0.2;
+    poly(ctx, [[0, -14], [10, 0], [0, 14], [-10, 0]], `rgba(92,232,208,${pulse})`, '#5ce8d0', 1.2);
+    for (let i = 0; i < 3; i++) {
+      const a = t * 1.2 + (i / 3) * TAU;
+      circle(ctx, Math.cos(a) * 17, Math.sin(a) * 17, 3.4, '#ffb03a', dark, 1);
+    }
+  },
+  gateway(ctx, b, t, dark, team) {
+    // 아치형 소환문
+    poly(ctx, [[-28, 18], [-28, -8], [0, -26], [28, -8], [28, 18]], '#6b5a3a', dark, 2);
+    poly(ctx, [[-18, 12], [-18, -4], [0, -16], [18, -4], [18, 12]], '#2a3340', dark, 1.2);
+    const pulse = 0.5 + Math.sin(t * 2.2) * 0.2;
+    circle(ctx, 0, 0, 13, `rgba(92,232,208,${pulse})`);
+    circle(ctx, 0, 0, 13, null, '#5ce8d0', 1.6);
+    circle(ctx, 0, 0, 7, `rgba(255,255,255,${pulse * 0.8})`);
+    rect(ctx, -28, 14, 56, 6, '#b08c3e', dark, 1);
+  },
+  robotics(ctx, b, t, dark) {
+    circle(ctx, 0, 0, 34, '#5a4a33', dark, 2);
+    circle(ctx, 0, 0, 26, '#3a3346', dark, 1.4);
+    ctx.save(); ctx.rotate(t * 0.5);
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * TAU;
+      rect(ctx, Math.cos(a) * 12 - 3, Math.sin(a) * 12 - 8, 6, 16, '#b08c3e', dark, 1);
+    }
+    ctx.restore();
+    circle(ctx, 0, 0, 10, '#5ce8d0', dark, 1);
+    circle(ctx, 0, 0, 4, '#ffffff');
+  },
+  stargate(ctx, b, t, dark, team) {
+    circle(ctx, 0, 0, 38, null, '#b08c3e', 3);
+    circle(ctx, 0, 0, 28, null, '#6b5a3a', 2);
+    const pulse = 0.5 + Math.sin(t * 1.8) * 0.25;
+    circle(ctx, 0, 0, 20, `rgba(92,232,208,${pulse * 0.5})`);
+    for (let i = 0; i < 4; i++) {
+      const a = t * 0.9 + (i / 4) * TAU;
+      circle(ctx, Math.cos(a) * 33, Math.sin(a) * 33, 3.4, '#5ce8d0');
+    }
+    poly(ctx, [[0, -14], [10, 0], [0, 14], [-10, 0]], 'rgba(255,255,255,0.6)', '#e6fff8', 1);
+  },
+  cannon(ctx, b, t, dark) {
+    circle(ctx, 0, 0, 15, '#4a3f33', dark, 2);
+    circle(ctx, 0, 0, 10, '#2a3340', dark, 1);
+    ctx.save(); ctx.rotate(b.facing || 0);
+    rect(ctx, 2, -3, 15, 6, '#b08c3e', dark, 1);
+    ctx.restore();
+    const pulse = 0.6 + Math.sin(t * 3) * 0.25;
+    circle(ctx, 0, 0, 6, `rgba(92,232,208,${pulse})`, '#e6fff8', 1);
+  },
+};
+
+// ── 자원 ─────────────────────────────────────────────────────────────────
+export function drawResource(ctx, e, t) {
+  if (e.rtype === 'geyser') {
+    circle(ctx, e.x, e.y, 22, '#2a2a33');
+    circle(ctx, e.x, e.y, 16, '#14161c', '#3a3a44', 2);
+    circle(ctx, e.x, e.y, 8, '#0c0e12');
+    if (!e.buildingId) {
+      ctx.strokeStyle = `rgba(255,176,58,${0.5 + Math.sin(t * 3) * 0.2})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(e.x, e.y, 18, 0, TAU); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,176,58,0.25)';
+      circle(ctx, e.x, e.y, 12, 'rgba(255,176,58,0.2)');
+    }
+    return;
+  }
+  // 미네랄 크리스탈 군집
+  const big = e.amount > 1200 ? 1 : e.amount > 300 ? 0.8 : 0.6;
+  const t2 = t * 0.8 + e.id;
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.beginPath(); ctx.ellipse(2, 7, 15 * big, 7 * big, 0, 0, TAU); ctx.fill();
+  const shards = [[-7, 2, 0.9], [2, 0, 1.15], [9, 4, 0.8], [-2, 6, 0.7], [6, -6, 0.7]];
+  for (const [sx, sy, s] of shards) {
+    const h = 16 * s * big, w = 6 * s * big;
+    poly(ctx, [[sx, sy - h], [sx + w, sy - h * 0.15], [sx + w * 0.5, sy + 5], [sx - w * 0.5, sy + 5], [sx - w, sy - h * 0.15]], '#5fd8ff', '#0e5b78', 1.2);
+    poly(ctx, [[sx, sy - h], [sx + w * 0.35, sy - h * 0.2], [sx, sy + 3], [sx - w * 0.3, sy - h * 0.2]], 'rgba(220,250,255,0.85)', null);
+  }
+  ctx.globalAlpha = 0.18 + Math.sin(t2) * 0.05;
+  circle(ctx, 0, 0, 20 * big, 'rgba(95,216,255,0.5)');
+  ctx.restore();
+}
+
+// ── 아이콘 (커맨드 카드) ──────────────────────────────────────────────────
+export function drawIcon(ctx, key, size = 44) {
+  const c = size / 2;
+  const s = size / 44;
+  ctx.save();
+  ctx.translate(c, c);
+  ctx.scale(s, s);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const ink = '#0b1118';
+  const light = '#dfefff';
+  const gold = '#ffb03a';
+  switch (key) {
+    case 'attack':
+      ctx.strokeStyle = light; ctx.lineWidth = 3.4;
+      ctx.beginPath(); ctx.moveTo(-9, 9); ctx.lineTo(9, -9); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(3, -11); ctx.lineTo(11, -3); ctx.stroke();
+      ctx.strokeStyle = gold; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(-11, 11); ctx.lineTo(-4, 4); ctx.stroke();
+      break;
+    case 'stop':
+      ctx.fillStyle = '#ff5b46'; ctx.strokeStyle = ink; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.rect(-9, -9, 18, 18); ctx.fill(); ctx.stroke();
+      break;
+    case 'hold':
+      ctx.strokeStyle = light; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(10, -6); ctx.lineTo(8, 6); ctx.lineTo(0, 12); ctx.lineTo(-8, 6); ctx.lineTo(-10, -6); ctx.closePath(); ctx.stroke();
+      break;
+    case 'move':
+      ctx.strokeStyle = light; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(-11, 8); ctx.lineTo(0, -9); ctx.lineTo(11, 8); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, -2); ctx.lineTo(0, 11); ctx.stroke();
+      break;
+    case 'build':
+      ctx.strokeStyle = gold; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(-11, 9); ctx.lineTo(-2, -10); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(11, 9); ctx.lineTo(2, -10); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-6, -3); ctx.lineTo(6, -3); ctx.stroke();
+      break;
+    case 'back':
+      ctx.strokeStyle = light; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(8, -9); ctx.lineTo(-6, 0); ctx.lineTo(8, 9); ctx.stroke();
+      break;
+    case 'stim':
+      ctx.fillStyle = '#ff5b46';
+      ctx.beginPath(); ctx.moveTo(1, -13); ctx.lineTo(-8, 2); ctx.lineTo(-1, 2); ctx.lineTo(-3, 13); ctx.lineTo(8, -3); ctx.lineTo(1, -3); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = ink; ctx.lineWidth = 1.6; ctx.stroke();
+      break;
+    case 'siege':
+      ctx.strokeStyle = light; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(0, 3, 9, Math.PI, 0); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-13, 8); ctx.lineTo(13, 8); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(2, 3); ctx.lineTo(13, -8); ctx.stroke();
+      break;
+    case 'cloak':
+      ctx.strokeStyle = '#9fe8ff'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(0, 0, 10, 0, TAU); ctx.stroke();
+      ctx.globalAlpha = 0.5;
+      ctx.beginPath(); ctx.arc(3, -2, 7, 0, TAU); ctx.stroke();
+      ctx.globalAlpha = 1;
+      break;
+    case 'mine':
+      ctx.fillStyle = '#2b3947'; ctx.strokeStyle = '#ffb03a'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 2, 9, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#ff5b46'; ctx.lineWidth = 2;
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 6, 2 + Math.sin(a) * 6); ctx.lineTo(Math.cos(a) * 12, 2 + Math.sin(a) * 12); ctx.stroke(); }
+      break;
+    case 'storm':
+      ctx.strokeStyle = '#7cf5d8'; ctx.lineWidth = 2.6;
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath();
+        ctx.arc(0, 0, 5 + i * 4, i * 1.2, i * 1.2 + 3.6);
+        ctx.stroke();
+      }
+      break;
+    case 'heal':
+      ctx.fillStyle = '#ff5b5b';
+      ctx.fillRect(-4, -11, 8, 22);
+      ctx.fillRect(-11, -4, 22, 8);
+      break;
+    case 'cancel':
+      ctx.strokeStyle = '#ff5b46'; ctx.lineWidth = 3.4;
+      ctx.beginPath(); ctx.moveTo(-9, -9); ctx.lineTo(9, 9); ctx.moveTo(9, -9); ctx.lineTo(-9, 9); ctx.stroke();
+      break;
+    case 'rally':
+      ctx.strokeStyle = gold; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.moveTo(-8, 11); ctx.lineTo(-8, -11); ctx.stroke();
+      ctx.fillStyle = gold;
+      ctx.beginPath(); ctx.moveTo(-8, -11); ctx.lineTo(10, -6); ctx.lineTo(-8, 0); ctx.closePath(); ctx.fill();
+      break;
+    case 'lift':
+      ctx.strokeStyle = '#9fe8ff'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(0, 11); ctx.lineTo(0, -8); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-8, 0); ctx.lineTo(0, -10); ctx.lineTo(8, 0); ctx.stroke();
+      break;
+    default:
+      ctx.strokeStyle = light; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, 9, 0, TAU); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, -13); ctx.lineTo(0, 13); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// 미네랄/가스 아이콘
+export function drawResIcon(ctx, kind, x, y, s = 1) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  if (kind === 'm') {
+    poly(ctx, [[0, -9], [8, -2], [5, 8], [-5, 8], [-8, -2]], '#5fd8ff', '#0e5b78', 1.2);
+    poly(ctx, [[0, -9], [3, -2], [0, 7], [-2, -2]], 'rgba(255,255,255,0.7)', null);
+  } else {
+    circle(ctx, 0, 0, 8, 'rgba(255,176,58,0.2)', '#ffb03a', 1.4);
+    circle(ctx, 0, 0, 4.6, '#ffd166');
+  }
+  ctx.restore();
+}
+
+export { poly, circle, rect };

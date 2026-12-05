@@ -3,31 +3,282 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>EXO-FRONT · 준비 중 · BMR APPS</title>
-<meta name="description" content="EXO-FRONT — 준비 중인 페이지입니다 (BMR APPS)">
+<title>EXO-FRONT · 스타풍 2D RTS</title>
+<meta name="description" content="EXO-FRONT — 연방 기동대와 에리디안 공학단이 맞붙는 2D 탑뷰 RTS. 전장의 안개, 고지대, 자원 채집, 건설과 생산, 3단계 AI와 6자리 코드 1v1 온라인 대전. 로그인 없이 바로 플레이.">
 <meta name="theme-color" content="#0abbee">
+<meta name="color-scheme" content="dark">
 <meta name="robots" content="noindex">
 <link rel="icon" href="https://wjvqavianqceeyyxonfg.supabase.co/functions/v1/hub-favicon?slug=exo-front">
 </head>
 <body>
-<!-- 준비 중 안내 페이지입니다. 앱을 만들면 이 파일(index.html)을 내 앱 화면으로 바꾸세요.
-     개발에 필요한 정보는 BMR APPS 허브의 '내 서비스 정보 → 개발 정보'와 저장소 README.md 에 있습니다. -->
-<header class="top">
-  <a class="mark" href="https://bmrgoodway.github.io/" aria-label="BMR APPS 메인 화면"><span>BMR</span><span>APPS</span></a>
-</header>
-<main class="wrap">
-  <section class="hero">
-    <div class="copy">
-      <span class="eyebrow">준비 중</span>
-      <h1 data-app-name>EXO-FRONT</h1>
-      <p class="desc" data-app-desc hidden></p>
-      <p class="notice"><b>준비 중인 페이지입니다.</b> 곧 이 주소에서 서비스를 열 예정이에요.</p>
-      <a class="btn" href="https://bmrgoodway.github.io/">BMR APPS 서비스 둘러보기</a>
+
+<!-- ══════════════ 메뉴 ══════════════ -->
+<main id="scrMenu" class="screen menu">
+  <header class="menu-top">
+    <a class="mark" href="https://bmrgoodway.github.io/" aria-label="BMR APPS 메인 화면"><span>BMR</span><span>APPS</span></a>
+    <div class="menu-title">
+      <b>EXO-FRONT</b>
+      <small>EXO-FRONT · 2D TOP-DOWN RTS</small>
     </div>
-    <div class="art" aria-hidden="true"><i class="a"></i><i class="b"></i><i class="c"></i><i class="d"></i><i class="e"></i><i class="f"></i></div>
+    <div class="menu-links">
+      <button class="ghost" id="btnHelp">조작법</button>
+      <button class="ghost" id="btnSound">사운드 켜짐</button>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="hero-copy">
+      <span class="eyebrow">STAGE 1 · 브루드 워 구조 + SF 오마주</span>
+      <h1>EXO-FRONT</h1>
+      <p class="lead">
+        성계 변경의 자원을 두고 <b>연방 기동대</b>와 <b>에리디안 공학단</b>이 맞붙는다.
+        전장의 안개 너머, 고지대의 사선을 읽고 초크포인트를 선점하라.
+        일꾼을 붙이고, 테크를 올리고, 병력을 모아 밀어붙이는 정통 RTS.
+      </p>
+      <div class="hero-stats">
+        <div><b>2</b><span>진영</span></div>
+        <div><b>15</b><span>유닛</span></div>
+        <div><b>14</b><span>건물</span></div>
+        <div><b>2</b><span>전장</span></div>
+        <div><b>3</b><span>AI 난이도</span></div>
+      </div>
+      <div class="hero-actions">
+        <button class="primary" id="btnStart">솔로 AI 대전 시작</button>
+        <button class="secondary" id="btnOnline">1v1 온라인 대전</button>
+      </div>
+      <p class="hint">로그인 없이 바로 시작합니다 · 데스크톱(마우스+키보드) 권장</p>
+    </div>
+    <div class="hero-art">
+      <canvas id="heroCanvas" width="520" height="420" aria-hidden="true"></canvas>
+    </div>
   </section>
+
+  <section class="setup">
+    <div class="panel faction-panel">
+      <h2><span>1</span> 진영 선택</h2>
+      <div class="factions" id="factionPick">
+        <button class="faction terran selected" data-fac="terran">
+          <canvas class="fart" width="180" height="120" data-art="terran"></canvas>
+          <div class="ftext">
+            <b>연방 기동대</b>
+            <small>FEDERAL MOBILE INFANTRY</small>
+            <p>공병 S-CV가 짓고 고친다. 각성제로 화력을 끌어올리고, 공성 시즈탱크로 진지를 부순다. 건물을 띄워 옮길 수 있다.</p>
+            <span class="chip">건설·수리</span><span class="chip">각성제</span><span class="chip">공성 모드</span><span class="chip">은폐</span><span class="chip">건물 이착륙</span>
+          </div>
+        </button>
+        <button class="faction protoss" data-fac="protoss">
+          <canvas class="fart" width="180" height="120" data-art="protoss"></canvas>
+          <div class="ftext">
+            <b>에리디안 공학단</b>
+            <small>ERIDIAN ENGINEERING CORPS</small>
+            <p>파일런 동력망 안에서 구조물이 스스로 솟는다. 자동 회복 외피 실드와 음파 폭풍, 적은 수로 정밀하게 싸운다.</p>
+            <span class="chip">자동 실드</span><span class="chip">동력망 건설</span><span class="chip">음파 폭풍</span><span class="chip">영구 은폐</span><span class="chip">모선 캐리어</span>
+          </div>
+        </button>
+      </div>
+    </div>
+
+    <div class="panel map-panel">
+      <h2><span>2</span> 전장 선택</h2>
+      <div class="maps" id="mapPick"></div>
+    </div>
+
+    <div class="panel option-panel">
+      <h2><span>3</span> 대전 설정</h2>
+      <div class="options">
+        <div class="opt-title">AI 난이도</div>
+        <div class="seg" id="diffPick">
+          <button data-diff="easy">쉬움</button>
+          <button data-diff="normal" class="on">보통</button>
+          <button data-diff="hard">어려움</button>
+        </div>
+        <div class="opt-title">상대 진영 (AI)</div>
+        <div class="seg" id="enemyPick">
+          <button data-enemy="protoss" class="on">에리디안</button>
+          <button data-enemy="terran">연방</button>
+          <button data-enemy="random">무작위</button>
+        </div>
+        <div class="opt-title">게임 속도</div>
+        <div class="seg" id="speedPick">
+          <button data-speed="0.75">느리게</button>
+          <button data-speed="1" class="on">보통</button>
+          <button data-speed="1.5">빠르게</button>
+        </div>
+        <button class="primary wide" id="btnStart2">전투 개시</button>
+        <p class="hint">진영·전장·난이도는 언제든 바꿀 수 있습니다. 시작하면 바로 전장에 투입됩니다.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="brief">
+    <h2>이번 작전의 구조</h2>
+    <div class="brief-grid">
+      <article><h3>전장의 안개</h3><p>미탐험(검정) · 탐험됨(지형만) · 현재 시야 3단계. 정찰 없이는 상대 병력이 보이지 않는다.</p></article>
+      <article><h3>고지대 사선</h3><p>낮은 곳에서 높은 곳을 쏘면 절반이 빗나간다. 램프와 초크포인트를 먼저 잡는 쪽이 유리하다.</p></article>
+      <article><h3>경제와 테크</h3><p>미네랄·가스·보급 100. 일꾼 분배, 앞마당 확장, 테크업, 병력 조합이 승부를 가른다.</p></article>
+      <article><h3>1v1 온라인</h3><p>6자리 방 코드와 초대 링크로 친구와 실시간 대전. 호스트가 전장을 굴리고 명령을 주고받는다.</p></article>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span>별무리 개발자들이 함께 만들고 나누는 공간 · <a href="https://bmrgoodway.github.io/">BMR APPS</a></span>
+    <span class="ver">EXO-FRONT v1.0 · STAGE 1</span>
+  </footer>
 </main>
-<footer class="foot">별무리 개발자들이 함께 만들고 나누는 공간 · <a href="https://bmrgoodway.github.io/">BMR APPS</a></footer>
+
+<!-- ══════════════ 게임 ══════════════ -->
+<section id="scrGame" class="screen game" hidden>
+  <canvas id="battle" aria-label="전장"></canvas>
+
+  <div class="topbar">
+    <div class="res">
+      <span class="rtag"><i class="dot p0"></i><b id="myFac">연방 기동대</b></span>
+      <span class="resitem"><canvas class="ric" width="24" height="24" data-res="m"></canvas><b id="resM">400</b></span>
+      <span class="resitem"><canvas class="ric" width="24" height="24" data-res="g"></canvas><b id="resG">0</b></span>
+      <span class="resitem supply"><span class="sup" id="resS">6/10</span><small>보급</small></span>
+      <span class="timer" id="clock">00:00</span>
+    </div>
+    <div class="tb-right">
+      <span class="apm" id="apm">APM 0</span>
+      <button class="ghost small" id="btnPause">일시정지</button>
+      <button class="ghost small" id="btnSound2">사운드</button>
+      <button class="ghost small danger" id="btnQuit">항복</button>
+    </div>
+  </div>
+
+  <div class="alert" id="alertBar" hidden></div>
+
+  <div class="hud">
+    <div class="mini-wrap">
+      <canvas id="minimap" width="180" height="180"></canvas>
+      <div class="mini-tag" id="miniTag">아르디스 능선</div>
+    </div>
+    <div class="info" id="infoPanel">
+      <canvas id="portrait" width="112" height="112"></canvas>
+      <div class="info-text">
+        <div class="info-head">
+          <b id="selName">선택 없음</b>
+          <span id="selCount"></span>
+        </div>
+        <div class="info-sub" id="selRole">유닛이나 건물을 선택하세요</div>
+        <div class="bars">
+          <div class="bar hp"><i id="hpBar"></i><span id="hpTxt">—</span></div>
+          <div class="bar sh" id="shWrap"><i id="shBar"></i><span id="shTxt"></span></div>
+          <div class="bar en" id="enWrap"><i id="enBar"></i></div>
+        </div>
+        <div class="info-stats" id="selStats"></div>
+        <div class="queue" id="queue"></div>
+      </div>
+    </div>
+    <div class="cmd">
+      <div class="cmdtop" id="cmdTop">명령</div>
+      <div class="cmdgrid" id="cmdGrid"></div>
+      <div class="cmdhint" id="cmdHint">좌클릭 선택 · 우클릭 이동</div>
+    </div>
+  </div>
+
+  <div class="tooltip" id="tooltip" hidden></div>
+  <div class="toasts" id="toasts"></div>
+  <div class="paused" id="pauseOverlay" hidden><div><b>일시정지</b><p>계속하려면 아래 버튼을 누르세요.</p><button class="primary" id="btnResume">계속하기</button></div></div>
+
+  <div class="over" id="overOverlay" hidden>
+    <div class="over-card">
+      <span class="eyebrow" id="overTag">전투 종료</span>
+      <h2 id="overTitle">승리</h2>
+      <p id="overDesc"></p>
+      <div class="over-stats" id="overStats"></div>
+      <div class="over-actions">
+        <button class="primary" id="btnAgain">한 번 더</button>
+        <button class="secondary" id="btnMenu">메뉴로</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════ 온라인 ══════════════ -->
+<div class="modal" id="onlineModal" hidden>
+  <div class="modal-card">
+    <button class="close" id="btnOnlineClose" aria-label="닫기">✕</button>
+    <span class="eyebrow">1v1 ONLINE</span>
+    <h2>친구와 실시간 대전</h2>
+    <p class="modal-lead">방을 만들면 6자리 코드와 초대 링크가 생깁니다. 상대가 코드를 넣거나 링크를 열면 자동으로 참가합니다.</p>
+    <div class="online-grid">
+      <div class="online-col">
+        <h3>방 만들기</h3>
+        <div class="seg small" id="hostFac">
+          <button data-fac="terran" class="on">연방</button>
+          <button data-fac="protoss">에리디안</button>
+        </div>
+        <div class="seg small" id="hostMap"></div>
+        <button class="primary wide" id="btnHost">방 만들기</button>
+        <div class="room" id="hostRoom" hidden>
+          <div class="room-code" id="roomCode">------</div>
+          <div class="room-link"><input id="roomLink" readonly><button class="ghost small" id="btnCopy">복사</button></div>
+          <div class="lobby" id="lobbyState">상대를 기다리는 중…</div>
+          <button class="secondary wide" id="btnHostStart" disabled>전투 시작</button>
+        </div>
+      </div>
+      <div class="online-col">
+        <h3>코드로 참가</h3>
+        <input id="joinCode" class="code-input" maxlength="6" placeholder="ABC123" autocomplete="off" spellcheck="false">
+        <div class="seg small" id="joinFac">
+          <button data-fac="terran" class="on">연방</button>
+          <button data-fac="protoss">에리디안</button>
+        </div>
+        <button class="secondary wide" id="btnJoin">참가하기</button>
+        <p class="hint" id="joinHint">초대 링크(?room=XXXXXX)로 들어오면 자동으로 채워집니다.</p>
+      </div>
+    </div>
+    <div class="net-status" id="netStatus"></div>
+  </div>
+</div>
+
+<!-- ══════════════ 도움말 ══════════════ -->
+<div class="modal" id="helpModal" hidden>
+  <div class="modal-card wide">
+    <button class="close" id="btnHelpClose" aria-label="닫기">✕</button>
+    <span class="eyebrow">CONTROLS</span>
+    <h2>조작법</h2>
+    <div class="help-grid">
+      <div>
+        <h3>선택</h3>
+        <ul>
+          <li><kbd>좌클릭</kbd> 유닛·건물 선택</li>
+          <li><kbd>드래그</kbd> 박스 선택</li>
+          <li><kbd>더블클릭</kbd> 같은 종류 모두 선택</li>
+          <li><kbd>Shift</kbd> + 클릭 선택에 추가</li>
+          <li><kbd>Ctrl</kbd>+<kbd>1~9</kbd> 부대 지정 · <kbd>1~9</kbd> 부대 호출 (두 번 = 화면 이동)</li>
+        </ul>
+        <h3>명령</h3>
+        <ul>
+          <li><kbd>우클릭</kbd> 스마트 명령 (이동·채집·공격·수리)</li>
+          <li><kbd>A</kbd> + 좌클릭 어택땅</li>
+          <li><kbd>S</kbd> 정지 · <kbd>H</kbd> 홀드 · <kbd>M</kbd> 이동</li>
+          <li><kbd>B</kbd> 건설 메뉴 (공병) · <kbd>ESC</kbd> 취소</li>
+          <li><kbd>T</kbd> 각성제·음파 폭풍 <kbd>E</kbd> 공성·지뢰 <kbd>C</kbd> 은폐</li>
+        </ul>
+      </div>
+      <div>
+        <h3>화면</h3>
+        <ul>
+          <li><kbd>W A S D</kbd> · 방향키 화면 이동</li>
+          <li>화면 가장자리에 마우스를 대면 스크롤</li>
+          <li>미니맵 클릭·드래그로 이동</li>
+          <li>마우스 휠 확대·축소</li>
+          <li><kbd>Space</kbd> 마지막 경보 지점으로 이동</li>
+        </ul>
+        <h3>이기는 법</h3>
+        <ul>
+          <li>상대의 모든 건물을 파괴하면 승리합니다.</li>
+          <li>보급(최대 100)을 막히면 유닛을 생산할 수 없습니다.</li>
+          <li>미네랄은 일꾼으로, 가스는 정제소·동화기 위 일꾼으로 캡니다.</li>
+          <li>고지대에서 쏘면 유리하고, 낮은 곳에서 올려 쏘면 절반이 빗나갑니다.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>
