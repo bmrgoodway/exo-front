@@ -482,7 +482,7 @@ export function drawBuilding(ctx, b, t, opts = {}) {
   // 그림자 (이륙하면 더 멀리, 크게)
   drawShadow(ctx, x + 5 + lift * 0.3, y + r * 0.52 + lift * 0.35, r * 1.25, r * 0.6, lift ? 0.45 : 0.85);
   // 팀 컬러 바닥 링 — 아군/적군 즉시 식별
-  teamRing(ctx, x, y + r * 0.5, r * 1.06, r * 0.56, team, 0.5, Math.max(1.6, r * 0.055));
+  teamRing(ctx, x, y + r * 0.5, r * 1.04, r * 0.55, team, 0.34, Math.max(1.5, r * 0.045));
   if (opts.selected) {
     ctx.save();
     ctx.strokeStyle = '#5dffa8'; ctx.lineWidth = 2;

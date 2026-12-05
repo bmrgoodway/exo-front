@@ -285,42 +285,59 @@ export class Renderer {
 
     // ── 4. 절벽면 · 그림자 ─────────────────────────────────────────────────
     const clif = (x, y, px, py, dir, lvl) => {
-      const t2 = dir === 'e' ? { x: px + TILE - 16, y: py - 1, w: 18, h: TILE + 2 }
-        : { x: px - 1, y: py + TILE - 16, w: TILE + 2, h: 18 };
+      const th = lvl >= 2 ? 30 : 18;           // 높이 차만큼 벽이 두껍게 보인다
+      const strip = dir === 'e'
+        ? { x: px + TILE - th, y: py - 2, w: th + 3, h: TILE + 4 }
+        : { x: px - 2, y: py + TILE - th, w: TILE + 4, h: th + 3 };
       g.save();
-      g.beginPath(); g.rect(t2.x, t2.y, t2.w, t2.h); g.clip();
+      g.beginPath(); g.rect(strip.x, strip.y, strip.w, strip.h); g.clip();
       if (P.rock) {
         g.fillStyle = P.rock;
-        g.fillRect(t2.x - 40, t2.y - 40, t2.w + 80, t2.h + 80);
+        g.fillRect(strip.x - 60, strip.y - 60, strip.w + 120, strip.h + 120);
         g.globalCompositeOperation = 'multiply';
-        g.fillStyle = lvl >= 2 ? 'rgba(48,54,64,1)' : 'rgba(70,76,86,1)';
-        g.fillRect(t2.x - 40, t2.y - 40, t2.w + 80, t2.h + 80);
+        g.fillStyle = 'rgba(104,110,122,1)';
+        g.fillRect(strip.x - 60, strip.y - 60, strip.w + 120, strip.h + 120);
         g.globalCompositeOperation = 'source-over';
       } else {
-        g.fillStyle = '#171d24'; g.fillRect(t2.x, t2.y, t2.w, t2.h);
+        g.fillStyle = '#3b444e'; g.fillRect(strip.x, strip.y, strip.w, strip.h);
       }
+      // 돌 층리
+      g.strokeStyle = 'rgba(10,14,20,0.35)'; g.lineWidth = 1.4;
+      for (let k = 1; k < 4; k++) {
+        if (dir === 'e') {
+          const gx2 = strip.x + (strip.w * k) / 4;
+          g.beginPath(); g.moveTo(gx2, strip.y); g.lineTo(gx2, strip.y + strip.h); g.stroke();
+        } else {
+          const gy2 = strip.y + (strip.h * k) / 4;
+          g.beginPath(); g.moveTo(strip.x, gy2); g.lineTo(strip.x + strip.w, gy2); g.stroke();
+        }
+      }
+      // 위는 밝고 아래로 갈수록 어둡게 (입체감)
       const grad = dir === 'e'
-        ? g.createLinearGradient(t2.x, 0, t2.x + t2.w, 0)
-        : g.createLinearGradient(0, t2.y, 0, t2.y + t2.h);
-      grad.addColorStop(0, 'rgba(255,255,255,0.22)');
-      grad.addColorStop(0.18, 'rgba(20,26,34,0.10)');
-      grad.addColorStop(1, 'rgba(0,0,0,0.92)');
+        ? g.createLinearGradient(strip.x, 0, strip.x + strip.w, 0)
+        : g.createLinearGradient(0, strip.y, 0, strip.y + strip.h);
+      grad.addColorStop(0, 'rgba(255,255,255,0.20)');
+      grad.addColorStop(0.25, 'rgba(0,0,0,0.06)');
+      grad.addColorStop(1, 'rgba(0,0,0,0.72)');
       g.fillStyle = grad;
-      g.fillRect(t2.x, t2.y, t2.w, t2.h);
+      g.fillRect(strip.x, strip.y, strip.w, strip.h);
       g.restore();
+      // 절벽 위 모서리 하이라이트
+      g.fillStyle = 'rgba(206,236,255,0.34)';
+      if (dir === 'e') g.fillRect(px + TILE - th - 1, py, 2.5, TILE);
+      else g.fillRect(px, py + TILE - th - 1, TILE, 2.5);
+      g.fillStyle = 'rgba(4,8,12,0.35)';
+      if (dir === 'e') g.fillRect(px + TILE - th - 3.5, py, 2, TILE);
+      else g.fillRect(px, py + TILE - th - 3.5, TILE, 2);
       // 아래 바닥으로 떨어지는 그림자
       const sh = dir === 'e'
-        ? g.createLinearGradient(px + TILE, 0, px + TILE + 22, 0)
-        : g.createLinearGradient(0, py + TILE, 0, py + TILE + 22);
-      sh.addColorStop(0, 'rgba(0,0,0,0.55)');
+        ? g.createLinearGradient(px + TILE, 0, px + TILE + 26, 0)
+        : g.createLinearGradient(0, py + TILE, 0, py + TILE + 26);
+      sh.addColorStop(0, 'rgba(0,0,0,0.5)');
       sh.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = sh;
-      if (dir === 'e') g.fillRect(px + TILE, py - 2, 24, TILE + 4);
-      else g.fillRect(px - 2, py + TILE, TILE + 4, 24);
-      // 윗면 밝은 모서리
-      g.fillStyle = 'rgba(190,225,250,0.20)';
-      if (dir === 'e') g.fillRect(px + TILE - 2, py, 2.5, TILE);
-      else g.fillRect(px, py + TILE - 2, TILE, 2.5);
+      if (dir === 'e') g.fillRect(px + TILE, py - 2, 28, TILE + 4);
+      else g.fillRect(px - 2, py + TILE, TILE + 4, 28);
     };
 
     for (let y = 0; y < map.h; y++) {
@@ -760,7 +777,7 @@ export class Renderer {
     const S = this.fogScale, FW = this.fog.width;
     for (let i = 0; i < v.length; i++) {
       const s = v[i];
-      const a = s === 2 ? 0 : s === 1 ? 108 : 246;
+      const a = s === 2 ? 0 : s === 1 ? 96 : 244;
       const tx = (i % m.w) * S, ty = Math.floor(i / m.w) * S;
       for (let yy = 0; yy < S; yy++) {
         let o = ((ty + yy) * FW + tx) * 4;
