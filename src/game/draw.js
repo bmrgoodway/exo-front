@@ -1,7 +1,9 @@
 // ===========================================================================
-// EXO-FRONT — 벡터/도트 스타일 캔버스 아트 (유닛 · 건물 · 아이콘)
+// EXO-FRONT — 2D 스프라이트 · 벡터 드로잉 (유닛 · 건물 · 아이콘)
+// 스프라이트가 준비되면 이미지로, 아직이면 기존 벡터 아트로 그린다.
 // ===========================================================================
 import { FACTIONS } from './data.js';
+import { sprite, bbox } from './assets.js';
 
 const TAU = Math.PI * 2;
 
@@ -25,8 +27,68 @@ function rect(ctx, x, y, w, h, fill, stroke, lw = 1.4) {
   if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.strokeRect(x, y, w, h); }
 }
 
+// ── 그림자 · 팀 표식 ──────────────────────────────────────────────────────
+let SHADOW_TEX = null;
+function shadowTex() {
+  if (SHADOW_TEX) return SHADOW_TEX;
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(64, 64, 3, 64, 64, 62);
+  gr.addColorStop(0, 'rgba(0,0,0,0.72)');
+  gr.addColorStop(0.42, 'rgba(0,0,0,0.44)');
+  gr.addColorStop(0.75, 'rgba(0,0,0,0.16)');
+  gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.beginPath(); g.arc(64, 64, 62, 0, TAU); g.fill();
+  SHADOW_TEX = c;
+  return c;
+}
+
+/** 부드러운 바닥 그림자 */
+export function drawShadow(ctx, x, y, rx, ry, alpha = 1) {
+  if (rx <= 0 || ry <= 0 || alpha <= 0) return;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, alpha);
+  ctx.drawImage(shadowTex(), x - rx, y - ry, rx * 2, ry * 2);
+  ctx.restore();
+}
+
+function teamRing(ctx, x, y, rx, ry, color, alpha = 0.55, lw = 1.7) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = alpha;
+  ctx.lineWidth = lw;
+  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, TAU); ctx.stroke();
+  ctx.restore();
+}
+
+/** 스프라이트를 '발/바닥' 기준으로 그린다. flip=-1 이면 좌우 반전. */
+function drawSpriteAt(ctx, im, name, x, groundY, size, o = {}) {
+  const bb = bbox(name);
+  const flip = o.flip ?? 1;
+  const tilt = o.tilt || 0;
+  const cx = (bb[0] + bb[2]) / 2;
+  ctx.save();
+  ctx.globalAlpha = o.alpha ?? 1;
+  ctx.translate(x, groundY);
+  if (flip < 0) ctx.scale(-1, 1);
+  if (tilt) ctx.rotate(tilt);
+  ctx.drawImage(im, -cx * size, -bb[3] * size, size, size);
+  ctx.restore();
+}
+
+const UNIT_SPRITE_SCALE = { // radius 배수 (시각 크기)
+  ultralisk: 3.6, carrier: 4.0, overlord: 4.2, tank: 3.6, goliath: 3.6,
+  lurker: 3.5, hydralisk: 3.5, mutalisk: 3.8, wraith: 3.9, observer: 3.6,
+  zergling: 3.4, vulture: 3.4, larva: 3.2,
+};
+
+function unitSpriteKey(e) {
+  if (e.type === 'tank' && e.sieged) return 'tank_sieged';
+  return e.type;
+}
+
 // ── 유닛 ─────────────────────────────────────────────────────────────────
-// 모든 유닛은 +x 방향이 정면. 그림자는 바깥에서 그린다.
 export function drawUnit(ctx, e, t, opts = {}) {
   const st = e.st;
   const fac = opts.faction || (st?.faction) || 'terran';
@@ -35,50 +97,72 @@ export function drawUnit(ctx, e, t, opts = {}) {
   const x = e.x, y = e.y;
   const f = e.facing || 0;
   const sel = opts.selected;
-  const bob = e.air ? Math.sin(t * 3 + (e.bob || 0)) * 1.6 : 0;
   const team = opts.teamColor || col;
+  const air = !!e.air;
+  const key = unitSpriteKey(e);
+  const im = sprite(key);
+  const moving = !!(e.dest || (e.path && e.path.length));
+  const bob = air ? Math.sin(t * 3 + (e.bob || 0)) * 1.8 : (moving ? -Math.abs(Math.sin(t * 11 + (e.id || 0))) * 1.5 : 0);
+  const cloaked = (e.cloak === 'always' || e.cloakOn) && !opts.revealed;
 
-  ctx.save();
-  ctx.translate(x, y);
-  // 선택 링
-  if (sel) {
+  if (im) {
+    const s = e.radius * (UNIT_SPRITE_SCALE[e.type] ?? (air ? 4.0 : 3.4));
+    const gy = y + s * 0.045;
+    const lift = air ? 12 + bob : bob;
+    const flip = Math.cos(f) < -0.002 ? -1 : 1;
+    const tilt = Math.sin(f) * 0.07 * flip;
+    // 바닥 그림자 (공중 유닛은 더 멀고 옅게)
+    drawShadow(ctx, x + (air ? 7 : 2), gy + (air ? 4 : 1), s * (air ? 0.30 : 0.36), s * (air ? 0.13 : 0.17), air ? 0.45 : 0.75);
+    // 팀 링 (공중 유닛은 지면에)
+    teamRing(ctx, x, gy, s * 0.30, s * 0.13, team, air ? 0.4 : 0.5, 1.5);
+    // 선택 링
+    if (sel) {
+      ctx.save();
+      ctx.strokeStyle = '#5dffa8'; ctx.lineWidth = 1.8;
+      ctx.shadowColor = 'rgba(93,255,168,0.6)'; ctx.shadowBlur = 6;
+      ctx.beginPath(); ctx.ellipse(x, gy, s * 0.36, s * 0.155, 0, 0, TAU); ctx.stroke();
+      ctx.restore();
+    }
+    drawSpriteAt(ctx, im, key, x, gy - lift, s, { flip, tilt, alpha: cloaked ? 0.45 : 1 });
+    // 착지 그림 표시 (공중 유닛)
+    if (air) {
+      ctx.save();
+      ctx.globalAlpha = 0.16;
+      ctx.fillStyle = team;
+      ctx.beginPath(); ctx.ellipse(x, gy, s * 0.2, s * 0.085, 0, 0, TAU); ctx.fill();
+      ctx.restore();
+    }
+  } else {
+    // ── 벡터 폴백(에셋 로딩 전) ──
     ctx.save();
-    ctx.strokeStyle = '#5dffa8'; ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.ellipse(0, 5, e.radius + 7, (e.radius + 7) * 0.55, 0, 0, TAU); ctx.stroke();
+    ctx.translate(x, y);
+    if (sel) {
+      ctx.save();
+      ctx.strokeStyle = '#5dffa8'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.ellipse(0, 5, e.radius + 7, (e.radius + 7) * 0.55, 0, 0, TAU); ctx.stroke();
+      ctx.restore();
+    }
+    drawShadow(ctx, 3, 6 + (air ? 10 : 0), e.radius * 1.15, e.radius * 0.7, 0.8);
+    ctx.translate(0, bob);
+    ctx.rotate(f);
+    ctx.scale(1, 0.92);
+    const art = UNIT_ART[key] || UNIT_ART[e.type];
+    if (art) art(ctx, e, t, dark, team, fac, opts);
+    else circle(ctx, 0, 0, e.radius, team, dark, 1.2);
     ctx.restore();
   }
-  // 그림자
-  ctx.fillStyle = 'rgba(0,0,0,0.32)';
-  ctx.beginPath(); ctx.ellipse(3, 6 + (e.air ? 10 : 0), e.radius * 1.05, e.radius * 0.62, 0, 0, TAU); ctx.fill();
-
-  ctx.translate(0, bob);
-  if (e.air) {
-    // 공중 유닛은 지면과 분리된 느낌
-    ctx.fillStyle = 'rgba(120,200,255,0.10)';
-    ctx.beginPath(); ctx.ellipse(0, 12 - bob, e.radius * 1.2, 5, 0, 0, TAU); ctx.fill();
-  }
-  ctx.rotate(f);
-  ctx.scale(1, 0.92);
-
-  const type = e.type;
-  const key = type;
-  const art = UNIT_ART[key];
-  if (art) art(ctx, e, t, dark, team, fac, opts);
-  else circle(ctx, 0, 0, e.radius, team, dark, 1.2);
-  ctx.restore();
 
   // 은폐 shimmer
-  const cloaked = (e.cloak === 'always' || e.cloakOn) && !opts.revealed;
   if (cloaked) {
     ctx.save();
-    ctx.globalAlpha = 0.16 + Math.sin(t * 4 + x) * 0.05;
+    ctx.globalAlpha = 0.14 + Math.sin(t * 4 + x) * 0.05;
     ctx.fillStyle = '#9fe8ff';
-    ctx.beginPath(); ctx.ellipse(x, y, e.radius * 1.1, e.radius * 0.8, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x, y, e.radius * 1.15, e.radius * 0.85, 0, 0, TAU); ctx.fill();
     ctx.restore();
   }
   // 각성제
   if (e.stimT > 0) {
-    ctx.strokeStyle = 'rgba(255,90,80,0.55)'; ctx.lineWidth = 1.4;
+    ctx.strokeStyle = 'rgba(255,90,80,0.6)'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(x, y, e.radius + 5 + Math.sin(t * 12) * 2, 0, TAU); ctx.stroke();
   }
 }
@@ -382,50 +466,84 @@ const UNIT_ART = {
 };
 
 // ── 건물 ─────────────────────────────────────────────────────────────────
+const FAC_OF_BUILDING = {};
 export function drawBuilding(ctx, b, t, opts = {}) {
-  const col = opts.teamColor || '#4aa8ff';
-  const dark = '#0b1118';
+  const team = opts.teamColor || '#4aa8ff';
   const x = b.x, y = b.y;
-  const fac = opts.faction || (b.type === 'nexus' || b.type === 'pylon' || b.type === 'gateway' || b.type === 'robotics' || b.type === 'stargate' || b.type === 'cannon' || b.type === 'assimilator' ? 'protoss' : 'terran');
-  const team = col;
+  const r = b.radius || 20;
   const prog = b.progress ?? 1;
   const lift = b.lifted ? (b.alt || 0) : 0;
+  const key = b.type === 'hatchery'
+    ? (b.tier === 3 ? 'hatchery3' : b.tier === 2 ? 'hatchery2' : 'hatchery')
+    : b.type;
+  const im = sprite(key);
+  const s = Math.max(44, r * 2.65);
+  const gy = y + r * 0.5 - lift;
 
-  ctx.save();
-  ctx.translate(x, y - lift);
-  // 그림자
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
-  ctx.beginPath(); ctx.ellipse(4, 8 + lift * 0.6, b.radius * 0.95, b.radius * 0.5, 0, 0, TAU); ctx.fill();
+  // 그림자 (이륙하면 더 멀리, 크게)
+  drawShadow(ctx, x + 5 + lift * 0.3, y + r * 0.52 + lift * 0.35, r * 1.25, r * 0.6, lift ? 0.45 : 0.85);
+  // 팀 컬러 바닥 링 — 아군/적군 즉시 식별
+  teamRing(ctx, x, y + r * 0.5, r * 1.06, r * 0.56, team, 0.5, Math.max(1.6, r * 0.055));
   if (opts.selected) {
-    ctx.strokeStyle = '#5dffa8'; ctx.lineWidth = 1.8;
-    ctx.beginPath(); ctx.ellipse(0, 4, b.radius + 6, (b.radius + 6) * 0.6, 0, 0, TAU); ctx.stroke();
+    ctx.save();
+    ctx.strokeStyle = '#5dffa8'; ctx.lineWidth = 2;
+    ctx.shadowColor = 'rgba(93,255,168,0.55)'; ctx.shadowBlur = 8;
+    ctx.beginPath(); ctx.ellipse(x, y + r * 0.5, r * 1.16, r * 0.63, 0, 0, TAU); ctx.stroke();
+    ctx.restore();
   }
-  const art = BUILDING_ART[b.type];
-  if (prog < 1) ctx.globalAlpha = 0.45 + 0.55 * prog;
-  if (art) art(ctx, b, t, dark, team, fac, opts);
-  else circle(ctx, 0, 0, b.radius, '#3a4a5c', dark, 1.5);
-  ctx.globalAlpha = 1;
-  // 작업 스캐폴드
+
+  if (im) {
+    const a = prog < 1 ? 0.4 + 0.6 * prog : 1;
+    drawSpriteAt(ctx, im, key, x, gy, s, { alpha: a });
+    // 팀 뱃지 (지붕 위 작은 신호등) — 멀리서도 진영이 보인다
+    const bb = bbox(key);
+    const topY = gy - bb[3] * s + bb[1] * s * 0.18;
+    ctx.save();
+    ctx.globalAlpha = 0.95;
+    ctx.fillStyle = team;
+    ctx.strokeStyle = 'rgba(4,10,16,0.9)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(x + s * 0.30, topY + s * 0.05, Math.max(2.4, s * 0.028), 0, TAU);
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+  } else {
+    // ── 벡터 폴백 ──
+    const dark = '#0b1118';
+    const fac = opts.faction || 'terran';
+    ctx.save();
+    ctx.translate(x, y - lift);
+    const art = BUILDING_ART[b.type];
+    if (prog < 1) ctx.globalAlpha = 0.45 + 0.55 * prog;
+    if (art) art(ctx, b, t, dark, team, fac, opts);
+    else circle(ctx, 0, 0, r, '#3a4a5c', dark, 1.5);
+    ctx.restore();
+  }
+
+  // 건설 중 표시
   if (prog < 1) {
-    ctx.strokeStyle = 'rgba(120,220,255,0.75)'; ctx.lineWidth = 1.4;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(120,220,255,0.8)'; ctx.lineWidth = 1.5;
     ctx.setLineDash([6, 5]); ctx.lineDashOffset = -t * 20;
-    ctx.beginPath(); ctx.arc(0, 0, b.radius + 3, 0, TAU); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(x, y + r * 0.5, r * 1.1, r * 0.6, 0, 0, TAU); ctx.stroke();
     ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(120,220,255,0.9)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(x, y + r * 0.5, r * 1.1, r * 0.6, 0, -Math.PI / 2, -Math.PI / 2 + TAU * prog); ctx.stroke();
+    ctx.restore();
   }
+  // 생산 대기열 진행 링
   if (b.queue?.length) {
     const q = b.queue[0];
     const p = 1 - Math.max(0, q.left) / q.total;
-    ctx.strokeStyle = '#0c1420'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.arc(0, 0, b.radius + 9, 0, TAU); ctx.stroke();
-    ctx.strokeStyle = '#5dffa8'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(0, 0, b.radius + 9, -Math.PI / 2, -Math.PI / 2 + TAU * p); ctx.stroke();
+    const ry = r * 0.5;
+    ctx.strokeStyle = 'rgba(4,10,16,0.85)'; ctx.lineWidth = 4.5;
+    ctx.beginPath(); ctx.ellipse(x, y + ry, r * 1.02, r * 0.55, 0, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = '#5dffa8'; ctx.lineWidth = 3.2;
+    ctx.beginPath(); ctx.ellipse(x, y + ry, r * 1.02, r * 0.55, 0, -Math.PI / 2, -Math.PI / 2 + TAU * p); ctx.stroke();
   }
-  ctx.restore();
 
   // 파일런 동력 범위
   if (b.type === 'pylon' && b.complete) {
     ctx.save();
-    ctx.strokeStyle = `rgba(92,232,208,${0.10 + Math.sin(t * 1.5) * 0.03})`;
+    ctx.strokeStyle = `rgba(92,232,208,${0.12 + Math.sin(t * 1.5) * 0.035})`;
     ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(x, y, 6.5 * 32, 0, TAU); ctx.stroke();
     ctx.restore();
@@ -744,33 +862,67 @@ const BUILDING_ART = {
 // ── 자원 ─────────────────────────────────────────────────────────────────
 export function drawResource(ctx, e, t) {
   if (e.rtype === 'geyser') {
-    circle(ctx, e.x, e.y, 22, '#2a2a33');
-    circle(ctx, e.x, e.y, 16, '#14161c', '#3a3a44', 2);
-    circle(ctx, e.x, e.y, 8, '#0c0e12');
+    const im = sprite('geyser');
+    const s = 86;
+    const gy = e.y + 16;
+    drawShadow(ctx, e.x + 3, e.y + 12, s * 0.34, s * 0.16, 0.6);
+    if (im) {
+      drawSpriteAt(ctx, im, 'geyser', e.x, gy, s, { alpha: 1 });
+    } else {
+      circle(ctx, e.x, e.y, 22, '#2a2a33');
+      circle(ctx, e.x, e.y, 16, '#14161c', '#3a3a44', 2);
+      circle(ctx, e.x, e.y, 8, '#0c0e12');
+    }
+    // 가스 연기 · 발광 (건물이 덮기 전)
     if (!e.buildingId) {
-      ctx.strokeStyle = `rgba(255,176,58,${0.5 + Math.sin(t * 3) * 0.2})`;
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(e.x, e.y, 18, 0, TAU); ctx.stroke();
-      ctx.fillStyle = 'rgba(255,176,58,0.25)';
-      circle(ctx, e.x, e.y, 12, 'rgba(255,176,58,0.2)');
+      const k = 0.55 + Math.sin(t * 2.2) * 0.18;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(e.x, e.y + 2, 2, e.x, e.y + 2, 26);
+      g.addColorStop(0, `rgba(255,190,90,${0.45 * k})`);
+      g.addColorStop(1, 'rgba(255,150,40,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(e.x, e.y + 2, 26, 0, TAU); ctx.fill();
+      ctx.restore();
+      for (let i = 0; i < 3; i++) {
+        const p = ((t * 0.5 + i / 3) % 1);
+        const a = 0.22 * (1 - p);
+        ctx.fillStyle = `rgba(190,255,210,${a})`;
+        ctx.beginPath();
+        ctx.ellipse(e.x + Math.sin(t * 1.4 + i * 2) * 5, e.y - 4 - p * 34, 6 + p * 12, 4 + p * 9, 0, 0, TAU);
+        ctx.fill();
+      }
     }
     return;
   }
   // 미네랄 크리스탈 군집
-  const big = e.amount > 1200 ? 1 : e.amount > 300 ? 0.8 : 0.6;
-  const t2 = t * 0.8 + e.id;
-  ctx.save();
-  ctx.translate(e.x, e.y);
-  ctx.fillStyle = 'rgba(0,0,0,0.3)';
-  ctx.beginPath(); ctx.ellipse(2, 7, 15 * big, 7 * big, 0, 0, TAU); ctx.fill();
-  const shards = [[-7, 2, 0.9], [2, 0, 1.15], [9, 4, 0.8], [-2, 6, 0.7], [6, -6, 0.7]];
-  for (const [sx, sy, s] of shards) {
-    const h = 16 * s * big, w = 6 * s * big;
-    poly(ctx, [[sx, sy - h], [sx + w, sy - h * 0.15], [sx + w * 0.5, sy + 5], [sx - w * 0.5, sy + 5], [sx - w, sy - h * 0.15]], '#5fd8ff', '#0e5b78', 1.2);
-    poly(ctx, [[sx, sy - h], [sx + w * 0.35, sy - h * 0.2], [sx, sy + 3], [sx - w * 0.3, sy - h * 0.2]], 'rgba(220,250,255,0.85)', null);
+  const im = sprite('mineral');
+  const big = e.amount > 1200 ? 1 : e.amount > 300 ? 0.82 : 0.64;
+  const s = 78 * big;
+  const gy = e.y + 13;
+  drawShadow(ctx, e.x + 3, e.y + 10, s * 0.32, s * 0.14, 0.65);
+  if (im) {
+    drawSpriteAt(ctx, im, 'mineral', e.x, gy, s, {});
+  } else {
+    const shards = [[-7, 2, 0.9], [2, 0, 1.15], [9, 4, 0.8], [-2, 6, 0.7], [6, -6, 0.7]];
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    for (const [sx, sy, sc] of shards) {
+      const h = 16 * sc * big, w = 6 * sc * big;
+      poly(ctx, [[sx, sy - h], [sx + w, sy - h * 0.15], [sx + w * 0.5, sy + 5], [sx - w * 0.5, sy + 5], [sx - w, sy - h * 0.15]], '#5fd8ff', '#0e5b78', 1.2);
+      poly(ctx, [[sx, sy - h], [sx + w * 0.35, sy - h * 0.2], [sx, sy + 3], [sx - w * 0.3, sy - h * 0.2]], 'rgba(220,250,255,0.85)', null);
+    }
+    ctx.restore();
   }
-  ctx.globalAlpha = 0.18 + Math.sin(t2) * 0.05;
-  circle(ctx, 0, 0, 20 * big, 'rgba(95,216,255,0.5)');
+  // 크리스탈 발광
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = 0.16 + Math.sin(t * 1.6 + e.id) * 0.05;
+  const g = ctx.createRadialGradient(e.x, e.y - 4, 3, e.x, e.y - 4, s * 0.55);
+  g.addColorStop(0, 'rgba(120,220,255,0.55)');
+  g.addColorStop(1, 'rgba(70,160,255,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.ellipse(e.x, e.y - 4, s * 0.55, s * 0.42, 0, 0, TAU); ctx.fill();
   ctx.restore();
 }
 

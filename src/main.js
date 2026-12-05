@@ -17,6 +17,7 @@ import {
 import { MAPS, buildMap } from './game/map.js';
 import { drawIcon, drawUnit, drawBuilding, drawResIcon, factionColor } from './game/draw.js';
 import { MISSIONS, ACTS, Campaign, missionById, nextMission } from './game/campaign.js';
+import { initAssets, onAssetsReady } from './game/assets.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -26,6 +27,9 @@ const fmt = (n) => Math.round(n).toLocaleString('ko-KR');
 const mmss = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 applyAppInfo(' · 스타풍 2D RTS');
+
+// 스프라이트 · 지형 텍스처를 미리 불러온다 (준비 전에는 벡터 아트로 그린다)
+initAssets();
 
 // ── 상태 ─────────────────────────────────────────────────────────────────
 const S = {
@@ -294,6 +298,15 @@ function drawHero(cv) {
   ctx.strokeStyle = 'rgba(95,216,255,0.5)';
   ctx.beginPath(); ctx.moveTo(18, 24); ctx.lineTo(48, 24); ctx.moveTo(18, 24); ctx.lineTo(18, 54); ctx.stroke();
 }
+
+// 에셋 준비 완료 → 메뉴 그림 · 아이콘 다시 그리기
+onAssetsReady(() => {
+  try {
+    drawHero($('#heroCanvas'));
+    drawResIcons();
+    S.lastCardSig = '';
+  } catch (err) { console.warn(err); }
+});
 
 function toggleSound() {
   S.muted = !S.muted;
