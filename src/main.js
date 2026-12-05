@@ -906,6 +906,7 @@ async function joinRoom() {
       onPresence: (peers) => {
         const host = peers.find((p) => p.role === 'host');
         if (host) {
+          S.netState.hostSeen = true;
           S.netState.mapId = host.mapId || S.netState.mapId;
           S.netState.hostFaction = host.faction || 'terran';
           netStatus(`호스트 접속됨 — ${FACTIONS[host.faction]?.name || ''} · 전장 ${MAPS.find((m) => m.id === S.netState.mapId)?.name || ''}`, 'ok');
@@ -926,7 +927,7 @@ async function joinRoom() {
     S.role = 'guest';
     S.netState.code = code;
     S.netState.guestFaction = fac;
-    netStatus('호스트를 기다리는 중…', 'warn');
+    if (!S.netState.hostSeen) netStatus('호스트를 기다리는 중…', 'warn');
   } catch (e) {
     netStatus(String(e.message || e), 'err');
     S.net.close();
