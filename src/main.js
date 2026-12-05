@@ -1321,6 +1321,17 @@ function toast(msg, kind = '') {
   while (wrap.children.length > 5) wrap.firstChild.remove();
 }
 
+// ── 일시정지 ─────────────────────────────────────────────────────────────
+function setPaused(v) {
+  if (!S.game || S.over) return;
+  S.paused = !!v;
+  const ov = $('#pauseOverlay');
+  if (ov) ov.hidden = !S.paused;
+  const btn = $('#btnPause');
+  if (btn) btn.textContent = S.paused ? '계속하기' : '일시정지';
+  if (S.paused) sfx.play('click');
+}
+
 // ── 종료 ────────────────────────────────────────────────────────────────
 function checkOver() {
   const g = S.game;
