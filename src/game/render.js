@@ -128,7 +128,7 @@ export class Renderer {
     };
 
     // 저지대(0) — 마른 흙 · 아스팔트 (따뜻한 톤)
-    paint((h) => h === 0, P.dirt, '#4a3d2c', 'rgba(132,112,86,1)');
+    paint((h) => h === 0, P.dirt, '#4a3d2c', 'rgba(120,104,82,1)');
     // 경사로(1) — 금속 그레이팅 (가장 밝게, 걸을 수 있는 곳)
     paint((h) => h === 1, P.metal, '#6a5c46', 'rgba(196,172,132,1)');
     // 고지대(2) — 강판 데크 (차가운 청회색)
@@ -347,12 +347,12 @@ export class Renderer {
         if (h > 8) continue;
         const px = x * TILE, py = y * TILE;
         const wN = tile(x - 1, y), nN = tile(x, y - 1);
-        if (wN > h && wN <= 8) {
+        if (wN > h + 1 && wN <= 8) {
           const sh = g.createLinearGradient(px, 0, px + 14, 0);
           sh.addColorStop(0, 'rgba(0,0,0,0.34)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
           g.fillStyle = sh; g.fillRect(px, py, 14, TILE);
         }
-        if (nN > h && nN <= 8) {
+        if (nN > h + 1 && nN <= 8) {
           const sh = g.createLinearGradient(0, py, 0, py + 14);
           sh.addColorStop(0, 'rgba(0,0,0,0.30)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
           g.fillStyle = sh; g.fillRect(px, py, TILE, 14);
@@ -366,8 +366,17 @@ export class Renderer {
         if (h > 8) continue;
         const px = x * TILE, py = y * TILE;
         const e = tile(x + 1, y), s = tile(x, y + 1);
-        if (e < h) clif(x, y, px, py, 'e', h - e);
-        if (s < h) clif(x, y, px, py, 's', h - s);
+        // 높이 차 1은 걸어 내려갈 수 있는 경사 → 벽을 세우지 않고 부드러운 턱만
+        if (e < h - 1) clif(x, y, px, py, 'e', h - e);
+        else if (e === h - 1) {
+          g.fillStyle = 'rgba(212,238,255,0.16)';
+          g.fillRect(px + TILE - 1.5, py, 2, TILE);
+        }
+        if (s < h - 1) clif(x, y, px, py, 's', h - s);
+        else if (s === h - 1) {
+          g.fillStyle = 'rgba(212,238,255,0.16)';
+          g.fillRect(px, py + TILE - 1.5, TILE, 2);
+        }
       }
     }
 
