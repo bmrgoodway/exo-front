@@ -100,7 +100,8 @@ export class Renderer {
         for (let x = 0; x < map.w; x++) {
           const h = tile(x, y);
           if (!heights(h)) continue;
-          g.rect(x * TILE, y * TILE, TILE, TILE);
+          // 타일 사이 1px 이음새(격자감)가 남지 않도록 살짝 겹쳐 칠한다
+          g.rect(x * TILE - 0.7, y * TILE - 0.7, TILE + 1.4, TILE + 1.4);
         }
       }
     };
@@ -131,7 +132,7 @@ export class Renderer {
     // 경사로(1) — 금속 그레이팅 (가장 밝게, 걸을 수 있는 곳)
     paint((h) => h === 1, P.metal, '#6a5c46', 'rgba(196,172,132,1)');
     // 고지대(2) — 강판 데크 (차가운 청회색)
-    paint((h) => h === 2, P.metal, '#33414f', 'rgba(86,104,126,1)');
+    paint((h) => h === 2, P.metal, '#35434f', 'rgba(96,116,140,1)');
     // 바위(9)
     paint((h) => h === 9, P.rock, '#1b2028', 'rgba(80,86,98,1)');
 
@@ -219,6 +220,7 @@ export class Renderer {
     for (let y = 0; y < map.h; y++) {
       for (let x = 0; x < map.w; x++) {
         if (tile(x, y) !== 1) continue;
+        if ((x + y) % 2) continue;
         const px = x * TILE + 16, py = y * TILE + 16;
         let gx = 0, gy = 0;
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
@@ -229,7 +231,7 @@ export class Renderer {
         g.save();
         g.translate(px, py);
         g.rotate(a + Math.PI / 2);
-        g.strokeStyle = 'rgba(255,214,140,0.16)'; g.lineWidth = 3;
+        g.strokeStyle = 'rgba(255,214,140,0.10)'; g.lineWidth = 2.6;
         for (let k = 0; k < 3; k++) {
           g.beginPath();
           g.moveTo(-11, -6 + k * 7);
@@ -285,70 +287,65 @@ export class Renderer {
 
     // ── 4. 절벽면 · 그림자 ─────────────────────────────────────────────────
     const clif = (x, y, px, py, dir, lvl) => {
-      const th = lvl >= 2 ? 30 : 18;           // 높이 차만큼 벽이 두껍게 보인다
+      const th = lvl >= 2 ? 34 : 20;           // 높이 차만큼 벽이 두껍게 보인다
+      // 벽은 낮은 쪽 바닥에 그린다 (고지대를 깎지 않는다)
       const strip = dir === 'e'
-        ? { x: px + TILE - th, y: py - 2, w: th + 3, h: TILE + 4 }
-        : { x: px - 2, y: py + TILE - th, w: TILE + 4, h: th + 3 };
+        ? { x: px + TILE - 1, y: py - 3, w: th, h: TILE + 6 }
+        : { x: px - 3, y: py + TILE - 1, w: TILE + 6, h: th };
       g.save();
       g.beginPath(); g.rect(strip.x, strip.y, strip.w, strip.h); g.clip();
       if (P.rock) {
         g.fillStyle = P.rock;
-        g.fillRect(strip.x - 60, strip.y - 60, strip.w + 120, strip.h + 120);
+        g.fillRect(strip.x - 70, strip.y - 70, strip.w + 140, strip.h + 140);
         g.globalCompositeOperation = 'multiply';
-        g.fillStyle = 'rgba(104,110,122,1)';
-        g.fillRect(strip.x - 60, strip.y - 60, strip.w + 120, strip.h + 120);
+        g.fillStyle = 'rgba(112,120,134,1)';
+        g.fillRect(strip.x - 70, strip.y - 70, strip.w + 140, strip.h + 140);
         g.globalCompositeOperation = 'source-over';
       } else {
         g.fillStyle = '#3b444e'; g.fillRect(strip.x, strip.y, strip.w, strip.h);
       }
-      // 돌 층리
-      g.strokeStyle = 'rgba(10,14,20,0.35)'; g.lineWidth = 1.4;
+      // 돌 층리 (벽을 가로지르는 선)
+      g.strokeStyle = 'rgba(10,14,20,0.32)'; g.lineWidth = 1.3;
       for (let k = 1; k < 4; k++) {
         if (dir === 'e') {
-          const gx2 = strip.x + (strip.w * k) / 4;
-          g.beginPath(); g.moveTo(gx2, strip.y); g.lineTo(gx2, strip.y + strip.h); g.stroke();
-        } else {
           const gy2 = strip.y + (strip.h * k) / 4;
           g.beginPath(); g.moveTo(strip.x, gy2); g.lineTo(strip.x + strip.w, gy2); g.stroke();
+        } else {
+          const gx2 = strip.x + (strip.w * k) / 4;
+          g.beginPath(); g.moveTo(gx2, strip.y); g.lineTo(gx2, strip.y + strip.h); g.stroke();
         }
       }
-      // 위는 밝고 아래로 갈수록 어둡게 (입체감)
+      // 위쪽(고지대 쪽)은 밝게, 아래로 갈수록 어둡게
       const grad = dir === 'e'
         ? g.createLinearGradient(strip.x, 0, strip.x + strip.w, 0)
         : g.createLinearGradient(0, strip.y, 0, strip.y + strip.h);
-      grad.addColorStop(0, 'rgba(255,255,255,0.20)');
-      grad.addColorStop(0.25, 'rgba(0,0,0,0.06)');
-      grad.addColorStop(1, 'rgba(0,0,0,0.72)');
+      grad.addColorStop(0, 'rgba(255,255,255,0.24)');
+      grad.addColorStop(0.28, 'rgba(0,0,0,0.08)');
+      grad.addColorStop(1, 'rgba(0,0,0,0.78)');
       g.fillStyle = grad;
       g.fillRect(strip.x, strip.y, strip.w, strip.h);
       g.restore();
-      // 절벽 위 모서리 하이라이트
-      g.fillStyle = 'rgba(206,236,255,0.34)';
-      if (dir === 'e') g.fillRect(px + TILE - th - 1, py, 2.5, TILE);
-      else g.fillRect(px, py + TILE - th - 1, TILE, 2.5);
-      g.fillStyle = 'rgba(4,8,12,0.35)';
-      if (dir === 'e') g.fillRect(px + TILE - th - 3.5, py, 2, TILE);
-      else g.fillRect(px, py + TILE - th - 3.5, TILE, 2);
-      // 아래 바닥으로 떨어지는 그림자
+      // 고지대 쪽 밝은 모서리 (벽 위 턱)
+      g.fillStyle = 'rgba(212,238,255,0.40)';
+      if (dir === 'e') g.fillRect(px + TILE - 2.5, py, 3, TILE);
+      else g.fillRect(px, py + TILE - 2.5, TILE, 3);
+      // 벽이 끝나는 자리에 떨어지는 그림자
       const sh = dir === 'e'
-        ? g.createLinearGradient(px + TILE, 0, px + TILE + 26, 0)
-        : g.createLinearGradient(0, py + TILE, 0, py + TILE + 26);
-      sh.addColorStop(0, 'rgba(0,0,0,0.5)');
+        ? g.createLinearGradient(px + TILE + th, 0, px + TILE + th + 26, 0)
+        : g.createLinearGradient(0, py + TILE + th, 0, py + TILE + th + 26);
+      sh.addColorStop(0, 'rgba(0,0,0,0.42)');
       sh.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = sh;
-      if (dir === 'e') g.fillRect(px + TILE, py - 2, 28, TILE + 4);
-      else g.fillRect(px - 2, py + TILE, TILE + 4, 28);
+      if (dir === 'e') g.fillRect(px + TILE + th, py - 3, 28, TILE + 6);
+      else g.fillRect(px - 3, py + TILE + th, TILE + 6, 28);
     };
 
+    // 이웃 고지대의 그늘 (벽보다 먼저)
     for (let y = 0; y < map.h; y++) {
       for (let x = 0; x < map.w; x++) {
         const h = tile(x, y);
         if (h > 8) continue;
         const px = x * TILE, py = y * TILE;
-        const e = tile(x + 1, y), s = tile(x, y + 1);
-        if (e < h) clif(x, y, px, py, 'e', h - e);
-        if (s < h) clif(x, y, px, py, 's', h - s);
-        // 이웃 고지대의 그늘
         const wN = tile(x - 1, y), nN = tile(x, y - 1);
         if (wN > h && wN <= 8) {
           const sh = g.createLinearGradient(px, 0, px + 14, 0);
@@ -360,6 +357,17 @@ export class Renderer {
           sh.addColorStop(0, 'rgba(0,0,0,0.30)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
           g.fillStyle = sh; g.fillRect(px, py, TILE, 14);
         }
+      }
+    }
+    // 절벽면
+    for (let y = 0; y < map.h; y++) {
+      for (let x = 0; x < map.w; x++) {
+        const h = tile(x, y);
+        if (h > 8) continue;
+        const px = x * TILE, py = y * TILE;
+        const e = tile(x + 1, y), s = tile(x, y + 1);
+        if (e < h) clif(x, y, px, py, 'e', h - e);
+        if (s < h) clif(x, y, px, py, 's', h - s);
       }
     }
 
