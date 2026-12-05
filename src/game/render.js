@@ -819,6 +819,22 @@ export class Renderer {
       const k = 1 - Math.max(0, e.t) / (e.life || 0.5);
       switch (e.type) {
         case 'scorch': break;
+        case 'muzzle': {
+          ctx.save();
+          ctx.translate(e.x, e.y);
+          ctx.rotate(e.a || 0);
+          ctx.globalCompositeOperation = 'lighter';
+          const L = (e.big ? 20 : 12) * (0.6 + (1 - k));
+          const gr = ctx.createRadialGradient(0, 0, 0, 0, 0, L);
+          gr.addColorStop(0, `rgba(255,250,220,${0.95 * (1 - k)})`);
+          gr.addColorStop(0.45, `rgba(255,190,90,${0.6 * (1 - k)})`);
+          gr.addColorStop(1, 'rgba(255,120,30,0)');
+          ctx.fillStyle = gr;
+          ctx.beginPath(); ctx.moveTo(0, -(e.big ? 7 : 4)); ctx.lineTo(L, 0); ctx.lineTo(0, (e.big ? 7 : 4)); ctx.closePath(); ctx.fill();
+          ctx.beginPath(); ctx.arc(0, 0, (e.big ? 6 : 3.5), 0, TAU); ctx.fill();
+          ctx.restore();
+          break;
+        }
         case 'hit':
           ctx.save();
           ctx.globalCompositeOperation = 'lighter';

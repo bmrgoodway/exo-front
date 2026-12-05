@@ -53,6 +53,32 @@ export function drawShadow(ctx, x, y, rx, ry, alpha = 1) {
   ctx.restore();
 }
 
+const GLOW_CACHE = new Map();
+function glowTex(color) {
+  let c = GLOW_CACHE.get(color);
+  if (c) return c;
+  c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(64, 64, 2, 64, 64, 62);
+  gr.addColorStop(0, color);
+  gr.addColorStop(0.55, color);
+  gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr;
+  g.beginPath(); g.arc(64, 64, 62, 0, TAU); g.fill();
+  GLOW_CACHE.set(color, c);
+  return c;
+}
+/** 유닛이 바닥과 분리돼 보이도록 아주 옅은 팀 컬러 광 */
+function teamGlow(ctx, x, y, rx, ry, color, alpha = 0.16) {
+  const t = glowTex(color);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(t, x - rx, y - ry, rx * 2, ry * 2);
+  ctx.restore();
+}
+
 function teamRing(ctx, x, y, rx, ry, color, alpha = 0.55, lw = 1.7) {
   ctx.save();
   ctx.strokeStyle = color;
@@ -113,7 +139,8 @@ export function drawUnit(ctx, e, t, opts = {}) {
     const tilt = Math.sin(f) * 0.07 * flip;
     // 바닥 그림자 (공중 유닛은 더 멀고 옅게)
     drawShadow(ctx, x + (air ? 7 : 2), gy + (air ? 4 : 1), s * (air ? 0.30 : 0.36), s * (air ? 0.13 : 0.17), air ? 0.45 : 0.75);
-    // 팀 링 (공중 유닛은 지면에)
+    // 팀 광 + 링 (공중 유닛은 지면에)
+    teamGlow(ctx, x, gy - s * 0.30, s * 0.34, s * 0.34, team, 0.13);
     teamRing(ctx, x, gy, s * 0.27, s * 0.105, team, air ? 0.35 : 0.42, 1.4);
     // 선택 링
     if (sel) {

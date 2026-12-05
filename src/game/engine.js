@@ -1175,11 +1175,18 @@ export class Game {
       return;
     }
     if (kind === 'laser' || kind === 'arc') {
+      const aa = angleTo(u.x, u.y, t.x, t.y);
+      this.addEffect({ type: 'muzzle', x: u.x + Math.cos(aa) * (u.radius + 4), y: u.y + Math.sin(aa) * (u.radius + 4), a: aa, t: 0.1 });
       this.addEffect({ type: kind === 'laser' ? 'laser' : 'arc', x: u.x, y: u.y, x2: t.x, y2: t.y, t: 0.14, owner: u.owner });
       if (!miss) this.hit(u, t, wep, false);
       return;
     }
     const speed = kind === 'missile' ? 520 : kind === 'shell' ? 600 : kind === 'flame' ? 420 : 900;
+    // 머즐 플래시 (총구 섬광)
+    {
+      const a = angleTo(u.x, u.y, t.x, t.y);
+      this.addEffect({ type: 'muzzle', x: u.x + Math.cos(a) * (u.radius + 5), y: u.y + Math.sin(a) * (u.radius + 5), a, t: 0.1, big: kind === 'shell' });
+    }
     this.projectiles.push({
       x: u.x, y: u.y, tx: t.x, ty: t.y, targetId: t.id, owner: u.owner, sourceId: u.id,
       speed, kind, wep, miss, life: 2.5,
