@@ -101,7 +101,7 @@ export function drawUnit(ctx, e, t, opts = {}) {
   const air = !!e.air;
   const key = unitSpriteKey(e);
   const im = sprite(key);
-  const moving = !!(e.dest || (e.path && e.path.length));
+  const moving = !!(e.path && e.path.length);
   const bob = air ? Math.sin(t * 3 + (e.bob || 0)) * 1.8 : (moving ? -Math.abs(Math.sin(t * 11 + (e.id || 0))) * 1.5 : 0);
   const cloaked = (e.cloak === 'always' || e.cloakOn) && !opts.revealed;
 
@@ -114,13 +114,13 @@ export function drawUnit(ctx, e, t, opts = {}) {
     // 바닥 그림자 (공중 유닛은 더 멀고 옅게)
     drawShadow(ctx, x + (air ? 7 : 2), gy + (air ? 4 : 1), s * (air ? 0.30 : 0.36), s * (air ? 0.13 : 0.17), air ? 0.45 : 0.75);
     // 팀 링 (공중 유닛은 지면에)
-    teamRing(ctx, x, gy, s * 0.30, s * 0.13, team, air ? 0.4 : 0.5, 1.5);
+    teamRing(ctx, x, gy, s * 0.27, s * 0.105, team, air ? 0.35 : 0.42, 1.4);
     // 선택 링
     if (sel) {
       ctx.save();
       ctx.strokeStyle = '#5dffa8'; ctx.lineWidth = 1.8;
       ctx.shadowColor = 'rgba(93,255,168,0.6)'; ctx.shadowBlur = 6;
-      ctx.beginPath(); ctx.ellipse(x, gy, s * 0.36, s * 0.155, 0, 0, TAU); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(x, gy, s * 0.33, s * 0.135, 0, 0, TAU); ctx.stroke();
       ctx.restore();
     }
     drawSpriteAt(ctx, im, key, x, gy - lift, s, { flip, tilt, alpha: cloaked ? 0.45 : 1 });
@@ -466,7 +466,6 @@ const UNIT_ART = {
 };
 
 // ── 건물 ─────────────────────────────────────────────────────────────────
-const FAC_OF_BUILDING = {};
 export function drawBuilding(ctx, b, t, opts = {}) {
   const team = opts.teamColor || '#4aa8ff';
   const x = b.x, y = b.y;
@@ -863,8 +862,8 @@ const BUILDING_ART = {
 export function drawResource(ctx, e, t) {
   if (e.rtype === 'geyser') {
     const im = sprite('geyser');
-    const s = 86;
-    const gy = e.y + 16;
+    const s = 78;
+    const gy = e.y + 15;
     drawShadow(ctx, e.x + 3, e.y + 12, s * 0.34, s * 0.16, 0.6);
     if (im) {
       drawSpriteAt(ctx, im, 'geyser', e.x, gy, s, { alpha: 1 });
@@ -898,8 +897,8 @@ export function drawResource(ctx, e, t) {
   // 미네랄 크리스탈 군집
   const im = sprite('mineral');
   const big = e.amount > 1200 ? 1 : e.amount > 300 ? 0.82 : 0.64;
-  const s = 78 * big;
-  const gy = e.y + 13;
+  const s = 64 * big;
+  const gy = e.y + 12;
   drawShadow(ctx, e.x + 3, e.y + 10, s * 0.32, s * 0.14, 0.65);
   if (im) {
     drawSpriteAt(ctx, im, 'mineral', e.x, gy, s, {});

@@ -126,14 +126,27 @@ export class Renderer {
       g.restore();
     };
 
-    // 저지대(0) — 마른 흙 · 아스팔트
-    paint((h) => h === 0, P.dirt, '#3a3126', 'rgba(96,86,74,1)');
-    // 경사로(1) — 금속 그레이팅
-    paint((h) => h === 1, P.metal, '#4a4234', 'rgba(150,132,104,1)');
-    // 고지대(2) — 강판 데크
-    paint((h) => h === 2, P.metal, '#39434e', 'rgba(92,104,118,1)');
+    // 저지대(0) — 마른 흙 · 아스팔트 (따뜻한 톤)
+    paint((h) => h === 0, P.dirt, '#4a3d2c', 'rgba(132,112,86,1)');
+    // 경사로(1) — 금속 그레이팅 (가장 밝게, 걸을 수 있는 곳)
+    paint((h) => h === 1, P.metal, '#6a5c46', 'rgba(196,172,132,1)');
+    // 고지대(2) — 강판 데크 (차가운 청회색)
+    paint((h) => h === 2, P.metal, '#33414f', 'rgba(86,104,126,1)');
     // 바위(9)
-    paint((h) => h === 9, P.rock, '#1d232a', 'rgba(86,92,102,1)');
+    paint((h) => h === 9, P.rock, '#1b2028', 'rgba(80,86,98,1)');
+
+    // 저지대 따뜻한 기운 · 고지대 차가운 기운
+    g.save();
+    regionPath((h) => h === 0); g.clip();
+    g.globalCompositeOperation = 'overlay';
+    g.fillStyle = 'rgba(150,92,42,0.22)'; g.fill();
+    g.restore();
+    g.save();
+    regionPath((h) => h === 2); g.clip();
+    g.globalCompositeOperation = 'overlay';
+    g.fillStyle = 'rgba(56,120,180,0.14)'; g.fill();
+    g.restore();
+    g.globalCompositeOperation = 'source-over';
 
     // ── 2. 큰 덩어리 명암 (타일 격자감 제거) ────────────────────────────────
     for (let i = 0; i < 90; i++) {
@@ -202,19 +215,29 @@ export class Renderer {
         g.beginPath(); g.arc(px - 0.4, py - 0.5, 1.1, 0, TAU); g.fill();
       }
     }
-    // (d) 경사로 셰브런
+    // (d) 경사로 셰브런 — 높은 쪽을 향해
     for (let y = 0; y < map.h; y++) {
       for (let x = 0; x < map.w; x++) {
         if (tile(x, y) !== 1) continue;
-        const px = x * TILE, py = y * TILE;
-        g.strokeStyle = 'rgba(255,206,120,0.13)'; g.lineWidth = 3;
+        const px = x * TILE + 16, py = y * TILE + 16;
+        let gx = 0, gy = 0;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+          const dh = tile(x + dx, y + dy) - 1;
+          if (dh > 0) { gx += dx * dh; gy += dy * dh; }
+        }
+        const a = (gx || gy) ? Math.atan2(gy, gx) : -Math.PI / 2;
+        g.save();
+        g.translate(px, py);
+        g.rotate(a + Math.PI / 2);
+        g.strokeStyle = 'rgba(255,214,140,0.16)'; g.lineWidth = 3;
         for (let k = 0; k < 3; k++) {
           g.beginPath();
-          g.moveTo(px + 3, py + 6 + k * 8);
-          g.lineTo(px + 16, py + 1 + k * 8);
-          g.lineTo(px + 29, py + 6 + k * 8);
+          g.moveTo(-11, -6 + k * 7);
+          g.lineTo(0, -12 + k * 7);
+          g.lineTo(11, -6 + k * 7);
           g.stroke();
         }
+        g.restore();
       }
     }
     // (e) 마른 풀 · 잡초
@@ -232,10 +255,38 @@ export class Renderer {
       }
     }
 
+    // (f) 타이어 자국 · 그을린 자리
+    for (let i = 0; i < 26; i++) {
+      let x = rid(i, 91, 3.9) * W, y = rid(i, 93, 4.9) * H;
+      if (tile(Math.floor(x / TILE), Math.floor(y / TILE)) > 2) continue;
+      const a = rid(i, 95, 1.3) * Math.PI * 2;
+      const len = 60 + rid(i, 97, 3.1) * 120;
+      g.save();
+      g.translate(x, y); g.rotate(a);
+      for (const o of [-5, 5]) {
+        g.strokeStyle = 'rgba(0,0,0,0.16)'; g.lineWidth = 2.6;
+        g.beginPath(); g.moveTo(-len / 2, o); g.lineTo(len / 2, o); g.stroke();
+        g.strokeStyle = 'rgba(200,210,220,0.05)'; g.lineWidth = 1;
+        g.beginPath(); g.moveTo(-len / 2, o + 1.6); g.lineTo(len / 2, o + 1.6); g.stroke();
+      }
+      g.restore();
+    }
+    for (let i = 0; i < 22; i++) {
+      const x = rid(i, 101, 5.7) * W, y = rid(i, 103, 6.1) * H;
+      if (tile(Math.floor(x / TILE), Math.floor(y / TILE)) > 2) continue;
+      const r = 14 + rid(i, 105, 2.1) * 26;
+      const gg = g.createRadialGradient(x, y, 0, x, y, r);
+      gg.addColorStop(0, 'rgba(8,6,4,0.42)');
+      gg.addColorStop(0.6, 'rgba(10,8,6,0.20)');
+      gg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gg;
+      g.beginPath(); g.ellipse(x, y, r, r * 0.74, rid(i, 107, 1.9) * 3, 0, TAU); g.fill();
+    }
+
     // ── 4. 절벽면 · 그림자 ─────────────────────────────────────────────────
     const clif = (x, y, px, py, dir, lvl) => {
-      const t2 = dir === 'e' ? { x: px + TILE - 11, y: py - 1, w: 12, h: TILE + 2 }
-        : { x: px - 1, y: py + TILE - 11, w: TILE + 2, h: 12 };
+      const t2 = dir === 'e' ? { x: px + TILE - 16, y: py - 1, w: 18, h: TILE + 2 }
+        : { x: px - 1, y: py + TILE - 16, w: TILE + 2, h: 18 };
       g.save();
       g.beginPath(); g.rect(t2.x, t2.y, t2.w, t2.h); g.clip();
       if (P.rock) {
@@ -251,9 +302,9 @@ export class Renderer {
       const grad = dir === 'e'
         ? g.createLinearGradient(t2.x, 0, t2.x + t2.w, 0)
         : g.createLinearGradient(0, t2.y, 0, t2.y + t2.h);
-      grad.addColorStop(0, 'rgba(250,255,255,0.16)');
-      grad.addColorStop(0.22, 'rgba(0,0,0,0.05)');
-      grad.addColorStop(1, 'rgba(0,0,0,0.85)');
+      grad.addColorStop(0, 'rgba(255,255,255,0.22)');
+      grad.addColorStop(0.18, 'rgba(20,26,34,0.10)');
+      grad.addColorStop(1, 'rgba(0,0,0,0.92)');
       g.fillStyle = grad;
       g.fillRect(t2.x, t2.y, t2.w, t2.h);
       g.restore();
@@ -345,9 +396,9 @@ export class Renderer {
     }
 
     // ── 7. 전장 조명 (비네트 · 따뜻한 하이라이트) ───────────────────────────
-    const vig = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.22, W / 2, H / 2, Math.max(W, H) * 0.62);
-    vig.addColorStop(0, 'rgba(120,160,200,0.05)');
-    vig.addColorStop(1, 'rgba(0,0,0,0.34)');
+    const vig = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.62);
+    vig.addColorStop(0, 'rgba(120,160,200,0.02)');
+    vig.addColorStop(1, 'rgba(0,0,0,0.20)');
     g.fillStyle = vig; g.fillRect(0, 0, W, H);
 
     this.terrain = c;
@@ -1041,7 +1092,16 @@ function isRockNear(map, x, y) {
 function drawHealthBar(ctx, e, selected) {
   const w = Math.max(22, e.radius * 1.7);
   const x = e.x - w / 2;
-  const y = e.y - (e.kind === 'building' ? e.radius + 12 : e.radius + 12);
+  const im = sprite(e.kind === 'building' && e.type === 'hatchery' ? (e.tier === 3 ? 'hatchery3' : e.tier === 2 ? 'hatchery2' : 'hatchery') : e.type);
+  let y;
+  if (im) {
+    const bb = bbox(e.type === 'hatchery' ? 'hatchery' : e.type);
+    const s = e.kind === 'building' ? Math.max(44, e.radius * 2.65) : e.radius * (e.air ? 4.0 : 3.4);
+    const top = e.kind === 'building' ? e.y + e.radius * 0.5 - bb[3] * s + bb[1] * s : e.y - bb[3] * s + bb[1] * s + (e.air ? -12 : 0);
+    y = top - 9;
+  } else {
+    y = e.y - (e.kind === 'building' ? e.radius + 12 : e.radius + 12);
+  }
   const hp = Math.max(0, e.hp / e.hpMax);
   ctx.fillStyle = 'rgba(6,10,14,0.8)';
   ctx.fillRect(x - 1, y - 1, w + 2, 6);
