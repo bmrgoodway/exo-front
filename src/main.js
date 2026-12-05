@@ -465,7 +465,7 @@ function handleEvents() {
       toast(`${nm} 완성`, 'good');
       sfx.play('ready');
     } else if (e.type === 'buildingLost') {
-      toast(`${BUILDINGS[e.btype]?.name || '건물'}을(를) 잃었습니다`, 'bad');
+      toast(`${BUILDINGS[e.btype]?.name || '건물'} 파괴됨`, 'bad');
     }
   }
   if (S.alertT > 0) {
