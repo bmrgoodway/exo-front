@@ -712,7 +712,7 @@ export class Renderer {
   }
 
   drawCreep(ctx, game, vr) {
-    const S = 16;
+    const S = 24;
     if (this.creepVersion !== game.creepVersion || !this.creepCanvas) {
       this.creepVersion = game.creepVersion;
       const m = game.map;
@@ -727,16 +727,16 @@ export class Renderer {
         data.data[o + 3] = game.creep[i] ? 255 : 0;
       }
       mg.putImageData(data, 0, 0);
-      // 2) 부드러운 가장자리로 늘리기
+      // 2) 부드러운 가장자리
       const soft = document.createElement('canvas');
       soft.width = m.w * S; soft.height = m.h * S;
       const sg = soft.getContext('2d');
       sg.imageSmoothingEnabled = true;
-      sg.filter = 'blur(9px)';
+      sg.filter = 'blur(7px)';
       sg.drawImage(mask, 0, 0, soft.width, soft.height);
       sg.filter = 'none';
 
-      // 3) 점막 텍스처 + 마스크
+      // 3) 점막 텍스처
       const c = document.createElement('canvas');
       c.width = soft.width; c.height = soft.height;
       const g = c.getContext('2d');
@@ -745,24 +745,27 @@ export class Renderer {
         const pat = g.createPattern(img, 'repeat');
         g.fillStyle = pat;
         g.fillRect(0, 0, c.width, c.height);
+        g.globalCompositeOperation = 'overlay';
+        g.fillStyle = 'rgba(150,90,190,0.55)';
+        g.fillRect(0, 0, c.width, c.height);
         g.globalCompositeOperation = 'multiply';
-        g.fillStyle = 'rgba(180,120,220,1)';
+        g.fillStyle = 'rgba(180,140,210,1)';
         g.fillRect(0, 0, c.width, c.height);
         g.globalCompositeOperation = 'source-over';
       } else {
         g.fillStyle = '#6a3a7e';
         g.fillRect(0, 0, c.width, c.height);
       }
-      // 가장자리 살덩이 결
+      // 4) 점막 살덩이 결 · 테두리
       for (let y = 0; y < m.h; y++) {
         for (let x = 0; x < m.w; x++) {
           if (!game.creep[y * m.w + x]) continue;
           const n = Math.sin(x * 12.9898 + y * 78.233) * 0.5 + 0.5;
-          if (n > 0.88) {
-            g.strokeStyle = 'rgba(226,180,255,0.22)';
-            g.lineWidth = 2;
+          if (n > 0.82) {
+            g.strokeStyle = 'rgba(226,180,255,0.26)';
+            g.lineWidth = 2.2;
             g.beginPath();
-            g.arc(x * S + S / 2, y * S + S / 2, 4 + n * 5, n * 3, n * 3 + 2.2);
+            g.arc(x * S + S / 2, y * S + S / 2, 5 + n * 6, n * 3, n * 3 + 2.2);
             g.stroke();
           }
         }
@@ -774,13 +777,12 @@ export class Renderer {
       this.creepSoft = soft;
     }
     ctx.save();
-    ctx.globalAlpha = 0.94;
-    // 바깥 보랏빛 번짐
-    ctx.globalAlpha = 0.28;
+    // 바깥 보랏빛 번짐 (아주 약하게)
+    ctx.globalAlpha = 0.12;
     ctx.globalCompositeOperation = 'lighter';
     ctx.drawImage(this.creepSoft, 0, 0, game.map.w * TILE, game.map.h * TILE);
     ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 0.95;
+    ctx.globalAlpha = 0.97;
     ctx.drawImage(this.creepCanvas, 0, 0, game.map.w * TILE, game.map.h * TILE);
     ctx.restore();
   }
